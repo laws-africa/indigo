@@ -14,6 +14,7 @@
   <xsl:include href="_hier.xsl"/>
   <xsl:include href="_images.xsl"/>
   <xsl:include href="_inlines.xsl"/>
+  <xsl:include href="_fill-in.xsl"/>
   <xsl:include href="_preface-preamble.xsl"/>
   <xsl:include href="_quotes.xsl"/>
   <xsl:include href="_tables.xsl"/>

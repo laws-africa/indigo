@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<blockContainer xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" class="akn--form">
+  <p eId="nationality">Nationality <fillIn/></p>
+  <p eId="birth">Date of birth <fillIn/></p>
+  <p eId="date-parts">Day <fillIn width="3em"/> Month <fillIn width="6em"/> Year <fillIn/></p>
+  <p eId="wrapped">PART  G - Name of training institution that you are attending, plan to attend or whether private student <fillIn/></p>
+  <p eId="registration">NCPWD Registration No. <fillIn/></p>
+  <p eId="signature">Signature <fillIn width="12em"/>  Date <fillIn/></p>
+  <p eId="dated-sentence">Dated this <fillIn width="3em"/> day of <fillIn width="6em"/>, 20 <fillIn width="2em"/></p>
+  <p>
+    <b>Additional layout probes (synthetic)</b>
+  </p>
+  <table eId="cell-table"><colgroup><col width="50%"/><col width="50%"/></colgroup><tr>
+<td><p eId="cell-signature">Signature <fillIn/></p></td>
+<td><p eId="cell-long">Name of training institution that you are attending or plan to attend <fillIn/></p></td></tr>
+<tr><td colspan="2"><p eId="cell-styled">Other parties? <i>(Specify).</i> <fillIn/></p></td></tr>
+<tr><td colspan="2"><table eId="nested-table"><colgroup><col width="100%"/></colgroup><tr><td><p eId="nested-field">Nested cell <fillIn/></p></td></tr></table></td></tr></table>
+  <p eId="breaks">Name <fillIn/><br/>Signature <fillIn/><br/>Plain closing text.</p>
+  <p eId="own-line">
+    <fillIn/>
+  </p>
+  <p eId="nonempty">Nonempty field: <fillIn width="8em">AUTHORED <i>VALUE</i></fillIn> retained.</p>
+  <p eId="literal-control">Unchanged literal dots ........</p>
+<p><b>Shared rendering: nested markup and content widths</b></p>
+<p eId="nested-break"><b>FIRST <fillIn/><br/>SECOND <i>styled</i> <fillIn width="4em"/> label</b><br/>Closing prose keeps normal spacing.</p>
+<p eId="filled-nested">Before <fillIn width="18em">Name <fillIn/><br/><i>Other</i> <fillIn/></fillIn> after.</p>
+<p eId="filled-inline">Outer <fillIn><i>Name</i> <fillIn/></fillIn></p>
+<p eId="linked-break"><ref href="https://example.org">Linked label <fillIn/><br/>Linked continuation <fillIn width="3em"/></ref><br/>A note <authorialNote marker="1" eId="note1"><p>Note body stays present exactly once.</p></authorialNote> follows the fields.</p>
+<p eId="unicode">Applicant’s name — <fillIn width="3cm"/> retained.</p>
+<p eId="small" class="akn--text-xsmall">Smaller inherited text <fillIn/></p>
+<p eId="normal-control">Ordinary prose <b>keeps</b> its formatting.</p>
+</blockContainer>

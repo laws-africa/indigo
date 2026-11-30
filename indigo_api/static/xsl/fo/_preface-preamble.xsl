@@ -20,7 +20,7 @@
         <xsl:attribute name="font-size"><xsl:value-of select="$fontsize-h1"/></xsl:attribute>
         <xsl:attribute name="font-weight">bold</xsl:attribute>
       </xsl:if>
-      <xsl:apply-templates/>
+      <xsl:call-template name="fill-in-paragraph-content"/>
     </fo:block>
   </xsl:template>
 

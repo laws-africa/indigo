@@ -3,6 +3,7 @@
 <xsl:stylesheet version="2.0"
                 xmlns:akn="http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
                 xmlns:fo="http://www.w3.org/1999/XSL/Format"
+                xmlns:field="urn:indigo:fill-in" exclude-result-prefixes="field"
                 xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
 
   <!-- headings -->
@@ -52,15 +53,22 @@
       <xsl:if test="self::akn:listWrapUp or parent::akn:wrapUp">
         <xsl:attribute name="keep-with-previous">always</xsl:attribute>
       </xsl:if>
-      <xsl:apply-templates/>
+      <xsl:call-template name="fill-in-paragraph-content"/>
     </fo:block>
   </xsl:template>
 
-  <!-- linebreaks in own block but with no top margin -->
+  <!-- Ordinary BRs use a block without top margin. In a flexible-field line
+       owner, emit only a temporary marker; fill-in-paragraph-content must
+       consume it before the final FO is passed to FOP. -->
   <xsl:template match="akn:br">
-    <fo:block>
-      <xsl:apply-templates/>
-    </fo:block>
+    <xsl:variable name="owner"><xsl:call-template name="fill-in-line-owner"/></xsl:variable>
+    <xsl:variable name="flexible">
+      <xsl:for-each select="ancestor::*[generate-id() = string($owner)]"><xsl:call-template name="fill-in-has-flexible-fields"/></xsl:for-each>
+    </xsl:variable>
+    <xsl:choose>
+      <xsl:when test="string($flexible) != ''"><field:break/></xsl:when>
+      <xsl:otherwise><fo:block><xsl:apply-templates/></fo:block></xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
 </xsl:stylesheet>

@@ -18,13 +18,16 @@
   <!-- otherwise it'll get included before the first num -->
   <xsl:template match="akn:embeddedStructure/akn:p">
     <fo:block margin-top="{$para-spacing-quote}">
-      <xsl:if test="position()=1">
-        <xsl:call-template name="start-quote">
-          <xsl:with-param name="quote-char" select="parent::akn:embeddedStructure/@startQuote"/>
-          <xsl:with-param name="num" select="akn:num"/>
-        </xsl:call-template>
-      </xsl:if>
-      <xsl:apply-templates/>
+      <xsl:call-template name="fill-in-paragraph-content">
+        <xsl:with-param name="prefix">
+          <xsl:if test="position()=1">
+            <xsl:call-template name="start-quote">
+              <xsl:with-param name="quote-char" select="parent::akn:embeddedStructure/@startQuote"/>
+              <xsl:with-param name="num" select="akn:num"/>
+            </xsl:call-template>
+          </xsl:if>
+        </xsl:with-param>
+      </xsl:call-template>
     </fo:block>
   </xsl:template>
 

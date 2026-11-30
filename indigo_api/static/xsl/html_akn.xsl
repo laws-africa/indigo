@@ -3,6 +3,9 @@
                 xmlns:a="http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
                 exclude-result-prefixes="a">
 
+  <!-- Keep this stylesheet self-contained: Indigo loads the whole file into
+       the browser and executes it with XSLTProcessor. External xsl:include or
+       xsl:import dependencies are not available in that context. -->
   <xsl:output method="html" />
 
   <!-- base URL of the resolver for resolving ref elements -->
@@ -19,6 +22,8 @@
   <xsl:param name="country" />
   <!-- AKN locality code (eg. cpt) -->
   <xsl:param name="locality" />
+  <!-- this is the aria label used for fillIn elements -->
+  <xsl:param name="fillInLabel" select="'Blank field'"/>
 
   <!-- eId attribute is copied to id -->
   <xsl:template match="@eId">
@@ -37,11 +42,15 @@
 
   <!-- special handling of @class to add both akn-foo and the actual class attribute, if it exists -->
   <xsl:template name="class">
+    <xsl:param name="extra" select="''"/>
+    <xsl:variable name="flexible"><xsl:call-template name="fill-in-has-flexible-fields"/></xsl:variable>
     <xsl:attribute name="class">
       <xsl:value-of select="concat('akn-', local-name())"/>
       <xsl:if test="@class">
         <xsl:value-of select="concat(' ', @class)" />
       </xsl:if>
+      <xsl:if test="string($flexible) != ''"><xsl:text> akn-fillIn-container</xsl:text></xsl:if>
+      <xsl:if test="$extra != ''"><xsl:text> </xsl:text><xsl:value-of select="$extra"/></xsl:if>
     </xsl:attribute>
   </xsl:template>
 
@@ -545,6 +554,137 @@
         </xsl:choose>
       </xsl:attribute>
     </img>
+  </xsl:template>
+
+  <!-- Rendering must succeed for odd source markup. Ignore unsupported widths
+       for layout and use a fixed 2em blank where a flexible field cannot safely
+       end a line. html_akn.xsl keeps an inline copy for browser use; keep both
+       helper copies' width, ownership and placement rules in sync. -->
+  <xsl:template name="fill-in-width">
+    <xsl:variable name="width" select="normalize-space(@width)"/>
+    <xsl:variable name="unit" select="substring($width, string-length($width) - 1)"/>
+    <xsl:variable name="length" select="substring($width, 1, string-length($width) - 2)"/>
+    <xsl:if test="($unit='em' or $unit='mm' or $unit='cm' or $unit='pt') and number($length) &gt; 0 and number($length) - number($length) = 0 and translate($length, '0123456789.', '') = '' and substring($length, string-length($length)) != '.'">
+      <xsl:value-of select="$width"/>
+    </xsl:if>
+  </xsl:template>
+
+  <!-- Return the source ID of the nearest line owner. Only a supported width
+       makes a content field a boundary; invalid-width wrappers stay inline.
+       Never borrow an owner outside a note body, table cell or structural quotation. -->
+  <xsl:template name="fill-in-line-owner">
+    <xsl:for-each select="parent::*">
+      <xsl:choose>
+        <xsl:when test="self::a:p or self::a:listIntroduction or self::a:listWrapUp">
+          <xsl:value-of select="generate-id()"/>
+        </xsl:when>
+        <xsl:when test="self::a:authorialNote or self::a:td or self::a:th or self::a:embeddedStructure"/>
+        <xsl:when test="self::a:fillIn">
+          <xsl:variable name="width"><xsl:call-template name="fill-in-width"/></xsl:variable>
+          <xsl:choose>
+            <xsl:when test="string($width) != ''"><xsl:value-of select="generate-id()"/></xsl:when>
+            <xsl:otherwise><xsl:call-template name="fill-in-line-owner"/></xsl:otherwise>
+          </xsl:choose>
+        </xsl:when>
+        <xsl:otherwise><xsl:call-template name="fill-in-line-owner"/></xsl:otherwise>
+      </xsl:choose>
+    </xsl:for-each>
+  </xsl:template>
+
+  <!-- Walk the source tree explicitly, stopping at the owning boundary. A
+       nested note has its own text scope; its body must not count as trailing
+       text after a blank in the containing paragraph. -->
+  <xsl:template name="fill-in-following-line-content">
+    <xsl:param name="owner"/>
+    <xsl:choose>
+      <xsl:when test="following-sibling::node()">
+        <xsl:for-each select="following-sibling::node()[1]">
+          <xsl:call-template name="fill-in-inspect-line-node"><xsl:with-param name="owner" select="$owner"/></xsl:call-template>
+        </xsl:for-each>
+      </xsl:when>
+      <xsl:when test="parent::*[generate-id() != string($owner)]">
+        <xsl:for-each select="parent::*">
+          <xsl:call-template name="fill-in-following-line-content"><xsl:with-param name="owner" select="$owner"/></xsl:call-template>
+        </xsl:for-each>
+      </xsl:when>
+    </xsl:choose>
+  </xsl:template>
+
+  <xsl:template name="fill-in-inspect-line-node">
+    <xsl:param name="owner"/>
+    <xsl:choose>
+      <xsl:when test="self::a:br">break</xsl:when>
+      <xsl:when test="self::text()[normalize-space()] or self::a:fillIn or self::a:img">content</xsl:when>
+      <xsl:when test="node() and not(self::a:authorialNote or self::a:td or self::a:th or self::a:embeddedStructure or self::a:p or self::a:listIntroduction or self::a:listWrapUp)">
+        <xsl:for-each select="node()[1]">
+          <xsl:call-template name="fill-in-inspect-line-node"><xsl:with-param name="owner" select="$owner"/></xsl:call-template>
+        </xsl:for-each>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:call-template name="fill-in-following-line-content"><xsl:with-param name="owner" select="$owner"/></xsl:call-template>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <xsl:template name="fill-in-is-flexible">
+    <xsl:variable name="width"><xsl:call-template name="fill-in-width"/></xsl:variable>
+    <xsl:if test="string($width) = '' and not(normalize-space()) and not(*)">
+      <xsl:variable name="owner"><xsl:call-template name="fill-in-line-owner"/></xsl:variable>
+      <xsl:if test="string($owner) != ''">
+        <xsl:variable name="later">
+          <xsl:call-template name="fill-in-following-line-content"><xsl:with-param name="owner" select="$owner"/></xsl:call-template>
+        </xsl:variable>
+        <xsl:if test="string($later) != 'content'">1</xsl:if>
+      </xsl:if>
+    </xsl:if>
+  </xsl:template>
+
+  <!-- Called on a possible owner. Return nonempty only for its own flexible
+       descendants, excluding blanks bounded by a nested field or note. -->
+  <xsl:template name="fill-in-has-flexible-fields">
+    <xsl:if test="self::a:p or self::a:listIntroduction or self::a:listWrapUp or self::a:fillIn">
+      <xsl:variable name="width"><xsl:if test="self::a:fillIn"><xsl:call-template name="fill-in-width"/></xsl:if></xsl:variable>
+      <xsl:if test="not(self::a:fillIn) or string($width) != ''">
+        <xsl:variable name="owner" select="generate-id()"/>
+        <xsl:for-each select=".//a:fillIn[not(normalize-space()) and not(*)]">
+          <xsl:variable name="candidate-owner"><xsl:call-template name="fill-in-line-owner"/></xsl:variable>
+          <xsl:if test="string($candidate-owner) = $owner"><xsl:call-template name="fill-in-is-flexible"/></xsl:if>
+        </xsl:for-each>
+      </xsl:if>
+    </xsl:if>
+  </xsl:template>
+
+  <!-- data-width retains source metadata; CSS width controls HTML layout.
+       Generated structural classes never become authored AKN classes. -->
+  <xsl:template match="a:fillIn">
+    <xsl:variable name="width"><xsl:call-template name="fill-in-width"/></xsl:variable>
+    <xsl:variable name="flexible"><xsl:call-template name="fill-in-is-flexible"/></xsl:variable>
+    <xsl:variable name="kind"><xsl:choose>
+      <xsl:when test="normalize-space() or *">
+        <xsl:text>akn-fillIn--content</xsl:text>
+        <xsl:if test="string($width) != ''"><xsl:text> akn-fillIn--sized</xsl:text></xsl:if>
+      </xsl:when>
+      <xsl:when test="string($width) != ''">akn-fillIn--fixed</xsl:when>
+      <xsl:when test="string($flexible) != ''">akn-fillIn--line</xsl:when>
+      <xsl:otherwise>akn-fillIn--fixed</xsl:otherwise>
+    </xsl:choose></xsl:variable>
+    <span>
+      <xsl:call-template name="class"><xsl:with-param name="extra" select="string($kind)"/></xsl:call-template>
+      <xsl:apply-templates select="@*"/>
+      <xsl:if test="string($width) != '' or (not(normalize-space()) and not(*) and string($flexible) = '')">
+        <xsl:attribute name="style"><xsl:if test="@style"><xsl:value-of select="@style"/>;</xsl:if>width:<xsl:choose>
+          <xsl:when test="string($width) != ''"><xsl:value-of select="$width"/></xsl:when>
+          <xsl:otherwise>2em</xsl:otherwise>
+        </xsl:choose></xsl:attribute>
+      </xsl:if>
+      <xsl:choose>
+        <xsl:when test="normalize-space() or *"><xsl:apply-templates/></xsl:when>
+        <xsl:otherwise>
+          <xsl:attribute name="role">img</xsl:attribute>
+          <xsl:attribute name="aria-label"><xsl:choose><xsl:when test="@title"><xsl:value-of select="@title"/></xsl:when><xsl:otherwise><xsl:value-of select="$fillInLabel"/></xsl:otherwise></xsl:choose></xsl:attribute>
+        </xsl:otherwise>
+      </xsl:choose>
+    </span>
   </xsl:template>
 
   <!-- empty p tags must take up space in HTML, so add an nbsp;

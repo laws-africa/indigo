@@ -571,6 +571,48 @@ ITEMS
               </div>
             {% endblock %}
 
+            {% block cheat-fillin %}
+              <div class="card">
+                <a href="#cheat-fillin" data-bs-toggle="collapse" class="card-header">{% trans "Insert dots / fill-in fields" %}</a>
+                <div id="cheat-fillin" class="collapse" data-parent="#cheat-accordion">
+                  <div class="card-body">
+                    <p>
+                      {% blocktrans trimmed with markup="{{fillin}}" %}
+                        Use <code>{{ markup }}</code> for a blank form field instead of typing dots. At the end of a paragraph or table-cell paragraph, it fills the remaining line width.
+                      {% endblocktrans %}
+                    </p>
+                    <div class="row">
+                      <div class="col">
+                        <pre class="editor-snippet">{% verbatim %}Name: {{fillin}}{% endverbatim %}</pre>
+                      </div>
+                      <div class="col">
+                        <la-akoma-ntoso class="akoma-ntoso-snippet">
+                          <span class="akn-p akn-fillIn-container mb-0">Name: <span class="akn-fillIn akn-fillIn--line" role="img" aria-label="{% trans 'Blank field' %}"></span></span>
+                        </la-akoma-ntoso>
+                      </div>
+                    </div>
+                    <p>
+                      {% blocktrans trimmed %}
+                        To put two fields on the same line, give each a width. Here <code>em</code> measures the width relative to the text size. Choose widths that fit the available space.
+                      {% endblocktrans %}
+                    </p>
+                    <div class="row">
+                      <div class="col">
+                        <pre class="editor-snippet">{% verbatim %}Name: {{fillin{width 5em}}} Date: {{fillin{width 4em}}}{% endverbatim %}</pre>
+                      </div>
+                      <div class="col">
+                        <la-akoma-ntoso class="akoma-ntoso-snippet">
+                          <span class="akn-p mb-0">Name: <span class="akn-fillIn akn-fillIn--fixed" data-width="5em" style="width:5em" role="img" aria-label="{% trans 'Blank field' %}"></span> Date: <span class="akn-fillIn akn-fillIn--fixed" data-width="4em" style="width:4em" role="img" aria-label="{% trans 'Blank field' %}"></span></span>
+                        </la-akoma-ntoso>
+                      </div>
+                    </div>
+                    <p>{% trans "Use lowercase fillin. Add or change fields in text mode; the table editor preserves them while you edit the surrounding table." %}</p>
+                    <p><a href="https://docs.laws.africa/markup-guide/marking-up-fill-in-fields" target="_blank" rel="noreferrer noopener">{% trans "See guidance on fill-in fields in the Editor Guide." %}</a></p>
+                  </div>
+                </div>
+              </div>
+            {% endblock %}
+
             {% block cheat-image %}
               <div class="card">
                 <a href="#cheat-image" data-bs-toggle="collapse" class="card-header">{% trans "Insert an image" %}</a>

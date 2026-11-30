@@ -15,7 +15,7 @@ class ExplicitFormattingTestCase(SimpleTestCase):
     def transform(self, content):
         core = Path(PDFExporter.base_xsl_fo_dir)
         imports = ''.join(f'<xsl:import href="{(core / name).as_uri()}"/>' for name in
-                          ['_variables.xsl', '_formatting.xsl', '_blocks.xsl', '_tables.xsl'])
+                          ['_variables.xsl', '_formatting.xsl', '_fill-in.xsl', '_blocks.xsl', '_tables.xsl'])
         xsl = etree.XML(f'''<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
           {imports}<xsl:variable name="fontsize">10pt</xsl:variable>
           <xsl:template match="/"><root><xsl:apply-templates/></root></xsl:template>

@@ -146,6 +146,7 @@ class HTMLExporter:
             'subtype': document.subtype or '',
             'country': document.work.country.code,
             'locality': (document.work.locality.code if document.work.locality else ''),
+            'fillInLabel': str(_('Blank field')),
         }
 
         return XSLTRenderer(xslt_params=params, xslt_filename=self.find_xslt(document))

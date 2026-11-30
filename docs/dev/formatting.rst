@@ -52,7 +52,6 @@ spans, and incomplete/overlapping grids are skipped by compaction. The ports
 use the same strict span syntax and resource limits. Core PDF preprocessing
 still repairs malformed/ragged grids for FOP separately, including removing
 covered empty rows and subtracting the removed rows from crossing rowspans.
-AS compaction only considers tables valid before these render-copy repairs.
 
 When compaction changes the column count, editor save records the resulting
 visible width on every cell using existing percentage-width styles. This
@@ -64,7 +63,6 @@ This is a source-XML change when the user saves. Future PDF exports therefore
 see the simplified column count for legacy automatic font/narrow-table rules;
 explicit formatting and existing ``fontsize`` overrides are retained, and the
 editor does not synthesize formatting classes to freeze those legacy defaults.
-The AS exporter separately normalizes only its render copy after sizing.
 
 Browser regression checks
 -------------------------
@@ -90,3 +88,124 @@ The compiled assets in this review use Law Widgets commit
 Package publication is a separate step. The npm manifests still reference the
 existing published versions; update those dependencies and the lock file after
 publishing the reviewed packages, before rebuilding assets for a release.
+
+
+Inline form fields
+------------------
+
+AKN ``fillIn`` elements represent printed form fields, not interactive inputs.
+The shared HTML and PDF renderers use the following rules:
+
+* Empty ``<fillIn/>`` draws dots to the current content area's right edge, with
+  a minimum writing space of 2 em. It must end its paragraph or explicit
+  ``br``-delimited line. Supported owners are ``p``, ``listIntroduction`` and
+  ``listWrapUp``; inline formatting may surround labels and line breaks.
+* Empty ``<fillIn width="6em"/>`` draws a fixed-width dotted blank anywhere
+  inline. Positive decimal lengths in em, mm, cm and pt are supported. Invalid
+  lengths are ignored for layout, retaining the source attribute. A field with
+  content then flows normally. An empty field behaves as widthless: flexible
+  at a supported line end, otherwise a fixed 2em blank. Widthless fields outside
+  supported owners also use a fixed 2em blank. Rendering does not terminate for
+  unsupported widths or ambiguous placement.
+* A nonempty field displays its text and nested markup without adding dots.
+  An explicit width creates a wrapping inline box; without a width the content
+  flows normally. Empty fields nested inside it still draw their own blanks.
+  A declared-width field supplies their right edge; otherwise the containing
+  paragraph does. Fixed lengths are not automatically reduced to fit.
+
+Table fields end at the padded cell's content edge. Nested numbered provisions
+keep their existing indentation and remain breakable. Literal dot runs in old
+source XML are unaffected; there is no automatic source conversion.
+
+``html_akn.xsl`` must remain self-contained: the editor loads its text into the
+browser's XSLTProcessor, without resolving external includes/imports. Its field
+validation helpers therefore mirror the PDF helper file locally.
+
+HTML retains source ``width`` as ``data-width`` for round trips and emits a
+validated CSS ``width`` for presentation. A ``width`` attribute on a span would
+not control its size. Derived classes ``akn-fillIn--fixed``,
+``akn-fillIn--line`` and ``akn-fillIn--content`` select the rendering mode.
+``akn-fillIn--sized`` marks content with a validated, nonempty width; layout
+must not infer width presence from raw ``data-width`` (which can be whitespace);
+``akn-fillIn-container`` marks the local clipping boundary for a flexible rule.
+These are structural renderer classes, not authored ``akn--`` utility classes.
+Future editor conversion must remove derived classes while preserving source
+metadata and content. Empty fields have an accessible label, using their title
+or the translated ``fillInLabel`` parameter (default: "Blank field").
+
+Use the corresponding Law Widgets styles with the new HTML transform. Editor
+filtering, HTML-to-AKN conversion, package releases and dependency pins are
+separate rollout steps; this renderer change alone does not enable authoring.
+
+PDF field paragraphs render source children once in their original context,
+then partition the resulting FO at explicit breaks. This preserves positional
+rules, links and footnote IDs. Stock Xalan does not reliably evaluate reverse
+axes on EXSLT result-tree fragments: use document-order union comparisons for
+those partitions. Check line membership and source sequence with real FOP as
+well as libxslt; successful PDF generation alone does not detect merged lines.
+The focused suite includes a real-FOP regression using the production exporter.
+
+
+Temporary PDF line-break markers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a line owner containing flexible blanks, the shared ``akn:br`` template
+emits a private ``field:break`` element (namespace ``urn:indigo:fill-in``) into
+a temporary FO tree. For example::
+
+    <p>Name <fillIn/><br/>Signature <fillIn/></p>
+
+``fill-in-paragraph-content`` renders the source children once, then splits
+that FO tree at each marker into separate ``fo:block`` lines. Inline wrappers
+such as bold text and links are retained on each side of a break. Only lines
+with flexible blanks get the last-line justification that stretches leaders;
+plain closing lines retain ordinary spacing. A declared-width content field
+processes its own markers before its FO is included in an outer paragraph,
+keeping its line breaks and writing width local to that field.
+
+``field:break`` and the private ``field:flexible`` leader attribute are internal
+transformation state, not valid final formatting objects. Fragment copying
+removes both; neither may appear in FO passed to FOP. Ordinary paragraphs
+without flexible fields keep their established BR handling.
+
+Every shared or downstream paragraph/line-owner override that can contain these
+fields must delegate to ``fill-in-paragraph-content``, or to
+``fill-in-inline-paragraph`` when it normally flattens the paragraph. Applying
+children directly bypasses the consumer while the shared BR template still
+produces markers. Test styled overrides as well as ordinary paragraphs, assert
+that final FO contains no elements or attributes in the private namespace, and
+verify line membership and exact source sequence with stock FOP/Xalan.
+
+
+Declared-width content fields lift rendered footnote bodies outside their
+``fo:inline-container`` reference area: stock FOP otherwise omits those bodies
+from the PDF without an error. The field is anchored as a footnote citation,
+with all original visible references kept inside the box and their bodies
+collected in source order. The collector retains ordered inherited text
+presentation through neutral blocks only on paths containing note bodies,
+while preserving each body's explicit resets and omitting reference-area
+geometry. Nested content fields repeat that lifting until no footnote remains
+inside an inline-container. Body relocation is intentional;
+check main-text order and note-body order separately in FO, and check body
+presence/cardinality in the actual PDF. Coordinate-based PDF extraction may
+interleave independently wrapped inline boxes with surrounding text.
+
+
+Tolerant field layout
+~~~~~~~~~~~~~~~~~~~~
+
+Only supported positive finite decimal em/mm/cm/pt widths bound nested fields.
+An invalid-width content wrapper stays inline, so a nested blank's right edge
+and following content come from the next valid field or paragraph owner.
+Blank width metadata is treated as absent. The renderer helpers return safe
+layout decisions without terminating xsl:message diagnostics, while retaining
+original source metadata.
+
+Line ownership stops at independent note, table-cell and structural-quotation
+boundaries. A supported paragraph or valid-width field inside such a boundary
+owns its own lines; unsupported direct content uses fixed 2em blanks. Ordinary
+inline quoted text continues sharing its paragraph's line owner.
+
+Keep the HTML and PDF helper copies consistent. Browser and stock-FOP tests
+cover matching width, ownership and placement behavior, including nested fields
+and malformed width values.

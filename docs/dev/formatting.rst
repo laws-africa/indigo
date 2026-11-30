@@ -209,3 +209,50 @@ inline quoted text continues sharing its paragraph's line owner.
 Keep the HTML and PDF helper copies consistent. Browser and stock-FOP tests
 cover matching width, ownership and placement behavior, including nested fields
 and malformed width values.
+
+Table editor field preservation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The table editor uses CKEditor 4.13.0 with that release's optional widget,
+lineutils and widgetselection plugins. The runtime bundle is unchanged.
+``indigo_app/static/ckeditor/build-config.js`` records the build options;
+``README.indigo.md`` alongside it explains the additional runtime files.
+
+Each outermost ``fillIn`` becomes a noneditable inline widget. Its preview shows
+text/dots and reuses the renderer's validated width. Surrounding table text and
+formatting remain editable. A nested field stays inside the outer widget; this
+implementation does not provide controls to edit a field's contents, attributes or
+width. Use text mode for those changes. Existing restrictions on notes, lists
+and embedded structures remain in place.
+
+``Indigo.FillInPreserver`` has no dependency on CKEditor. It clones the original
+outermost XML subtrees, including nested fields, namespaces, attributes,
+whitespace and source order. It associates them with random session tokens.
+Before ordinary HTML-to-AKN conversion, a detached HTML copy substitutes plain
+text markers for the widgets. After conversion, the preservation layer replaces
+those markers with imported copies of the original XML. Preview text and styles
+are never used to reconstruct the source. No token or widget markup is stored.
+
+Save compares ordered live/serialized token sequences and checks that conversion
+retained every marker in order. Unknown tokens or preservation failures leave the editor
+open and the source unchanged. Conversion and normalization finish on detached
+XML before source replacement. The document model must accept replacement before
+the editor closes or signals success; a rejected edit remains open for correction
+and retry. Cancel restores the original rendered table and never writes XML.
+The session retains its original source table independently of the live HTML, so
+Save and Cancel also work after all editable content has been deleted. CKEditor data restoration and undo replace DOM nodes, so the editor rebinds
+its table reference and width observers after these operations.
+
+Deletion and copying within one editing session operate on whole widgets.
+Duplicate fields are cloned and the document model's normal eId rewriting makes
+their identifiers unique. Tokens pasted from another session cannot be resolved:
+Save reports an error and leaves editing open. Cross-session clipboard transfer
+and field-authoring controls are not provided by this implementation.
+
+Run ``npm run test:table-editor`` with ``CHROME_BIN`` set to Chrome and, when
+using an unpublished converter checkout, ``INDIGO_AKN_SOURCE`` set to its absolute
+path. The test covers the independent preservation API and actual CKEditor with
+the shared XML-to-HTML stylesheet, including nested/empty/content fields,
+unchanged and edited saves, cancel, delete/undo, duplication, unique identifiers,
+source/preview mismatch and safe failures. Optional ``FILL_IN_EDITOR_SCREENSHOT``
+and ``FILL_IN_EDITOR_EVIDENCE`` paths capture the preview and source/saved XML.

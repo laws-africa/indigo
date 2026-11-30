@@ -16,7 +16,7 @@ const root = path.resolve(__dirname, '../..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'indigo-table-test-'));
 const source = process.env.INDIGO_AKN_SOURCE;
 const converter = source ? path.join(source, 'src/html.js') : require.resolve('@lawsafrica/indigo-akn/dist/html.js');
-fs.writeFileSync(path.join(temp, 'entry.js'), `import {htmlToAkn} from ${JSON.stringify(converter)}; window.indigoAkn = {htmlToAkn, foreignElementsSelector: '.foreign'};`);
+fs.writeFileSync(path.join(temp, 'entry.js'), `import {htmlToAkn} from ${JSON.stringify(converter)}; import {EidRewriter} from ${JSON.stringify(path.join(path.dirname(converter), "eids.js"))}; import {fixTables} from ${JSON.stringify(path.join(path.dirname(converter), "xml.js"))}; window.indigoAkn = {htmlToAkn, EidRewriter, fixTables, foreignElementsSelector: '.foreign'};`);
 
 async function run () {
   await new Promise((resolve, reject) => webpack({
@@ -29,7 +29,7 @@ async function run () {
   let toolbar = fs.readFileSync(path.join(templates, '_toolbar.html'), 'utf8').split('<div class="table-editor-wrapper')[1].split('<!-- end table editor wrapper -->')[0];
   toolbar = '<div class="table-editor-wrapper' + toolbar;
   toolbar = english(toolbar.replace(/{% include 'indigo_api\/document\/_table_size_options.html' %}/g, fs.readFileSync(path.join(templates, '_table_size_options.html'), 'utf8')));
-  const scripts = ['bower_components/jquery/dist/jquery.js', 'bower_components/underscore/underscore.js', 'bower_components/backbone/backbone.js', 'ckeditor/ckeditor.js', 'javascript/indigo/table_layout.js', 'javascript/indigo/views/table_editor.js'];
+  const scripts = ['bower_components/jquery/dist/jquery.js', 'bower_components/underscore/underscore.js', 'bower_components/backbone/backbone.js', 'ckeditor/ckeditor.js', 'javascript/indigo/models.js', 'javascript/indigo/table_layout.js', 'javascript/indigo/fill_in_preserver.js', 'javascript/indigo/views/table_editor.js'];
   const html = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/static/stylesheets/app.css"></head><body class="document-editor-view">${toolbar}<div class="document-primary-pane-content-pane"><la-akoma-ntoso></la-akoma-ntoso></div>${scripts.map(s => `<script src="/static/${s}"></script>`).join('')}<script src="/bootstrap.js"></script><script src="/converter.js"></script></body></html>`;
   const appCss = execFileSync('sass', ['--no-source-map', '--load-path', path.join(root, 'indigo_app/static'),
     '--load-path', path.join(root, 'node_modules'), path.join(root, 'indigo_app/static/stylesheets/app.scss')], {encoding: 'utf8'});
@@ -37,17 +37,22 @@ async function run () {
   const server = http.createServer((req, res) => {
     if (req.url === '/') { res.end(html); return; }
     if (req.url === '/static/stylesheets/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(widgetCss + '\n' + appCss); return; }
-    const name = req.url === '/bootstrap.js' ? require.resolve('bootstrap/dist/js/bootstrap.bundle.min.js') : req.url === '/converter.js' ? path.join(temp, 'converter.js') : path.join(root, 'indigo_app', req.url.split('?')[0]);
+    const name = req.url === '/html_akn.xsl' ? path.join(root, 'indigo_api/static/xsl/html_akn.xsl') : req.url === '/bootstrap.js' ? require.resolve('bootstrap/dist/js/bootstrap.bundle.min.js') : req.url === '/converter.js' ? path.join(temp, 'converter.js') : path.join(root, 'indigo_app', req.url.split('?')[0]);
     fs.readFile(name, (err, data) => { res.statusCode = err ? 404 : 200; res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript' : 'text/css'); res.end(err ? '' : data); });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await puppeteer.launch({executablePath: process.env.CHROME_BIN, headless: true});
+    browser = await puppeteer.launch({executablePath: process.env.CHROME_BIN, headless: true, args: ['--enable-blink-features=XSLT', '--enable-features=XSLT']});
     const page = await browser.newPage();
     await page.setViewport({width: 1280, height: 900});
     page.on('pageerror', e => console.error(e));
     await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.evaluate(async () => {
+      const xsl = await (await fetch('/html_akn.xsl')).text();
+      window.fieldRenderer = new XSLTProcessor();
+      fieldRenderer.importStylesheet(new DOMParser().parseFromString(xsl, 'text/xml'));
+    });
     async function openTableFormatting () {
       if (await page.$eval('.table-format-toggle', el => el.getAttribute('aria-expanded')) !== 'true') await page.click('.table-format-toggle');
     }
@@ -64,7 +69,7 @@ async function run () {
       window.fixture = '<table id="t1" data-eid="t1" class="akn-table custom akn--text-small"><tbody><tr><td class="akn-td cell-custom akn--text-right"><span class="akn-p paragraph-custom akn--text-normal akn--text-left">First</span><span class="akn-p akn--text-xxsmall">Second</span></td><td class="akn-td akn--text-small"><span class="akn-p">Other</span></td></tr></tbody></table>';
       const content = Object.assign({}, Backbone.Events, {
         document: sourceXml, getElementByScopedId: () => sourceXml.documentElement,
-        replaceNode: (old, nodes) => { window.saved = new XMLSerializer().serializeToString(nodes[0]); }
+        replaceNode: (old, nodes) => { window.saved = nodes ? new XMLSerializer().serializeToString(nodes[0]) : 'DELETED'; return nodes ? nodes[0] : null; }
       });
       const parent = {render: () => {}, htmlRenderer: {renderXmlElement: () => {
         const div = document.createElement('div'); div.innerHTML = fixture; return div;
@@ -301,6 +306,296 @@ async function run () {
     assert.equal(normalized.rowspan, '1');
     assert.match(normalized.width, /35%/);
     assert.deepEqual(normalized.paragraphs, [['akn--text-left paragraph-custom', 'p1', 'First'], ['akn--text-normal', null, 'Second']]);
+    // Pure preservation API: no CKEditor objects, plugins or widget HTML involved.
+    const independent = await page.evaluate(() => {
+      const xml = new DOMParser().parseFromString('<table xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0"><tr><td><p>Before <fillIn width="6em" eId="outer" xml:lang="en" class="custom">  A\n <b>B</b><fillIn width="2em"/> Z  </fillIn> after <fillIn/></p></td></tr></table>', 'text/xml');
+      const html = document.createElement('table');
+      html.innerHTML = '<tr><td>Before <span class="akn-fillIn">A <b>B</b><span class="akn-fillIn"></span> Z</span> after <span class="akn-fillIn"></span></td></tr>';
+      const originals = Array.from(xml.getElementsByTagNameNS(xml.documentElement.namespaceURI, 'fillIn')).map(n => n.cloneNode(true));
+      const before = new XMLSerializer().serializeToString(xml);
+      const preserver = new Indigo.FillInPreserver(xml.documentElement, html);
+      const copy = html.cloneNode(true);
+      const expected = preserver.prepare(copy, html);
+      const result = indigoAkn.htmlToAkn(copy);
+      preserver.restore(result, expected);
+      const fields = Array.from(result.querySelectorAll('fillIn'));
+      let rejectsLoss = false;
+      try { preserver.restore(document.createDocumentFragment(), expected); } catch (e) { rejectsLoss = true; }
+      let rejectsMismatch = false;
+      try { new Indigo.FillInPreserver(xml.documentElement, document.createElement('table')); } catch (e) { rejectsMismatch = true; }
+      return {equal: fields.length === originals.length && fields.every((n, i) => n.isEqualNode(originals[i])),
+        unchanged: before === new XMLSerializer().serializeToString(xml), rejectsLoss, rejectsMismatch};
+    });
+    assert.deepEqual(independent, {equal: true, unchanged: true, rejectsLoss: true, rejectsMismatch: true});
+
+    async function openFields () {
+      await page.evaluate(() => {
+        window.saved = null;
+        document.querySelector('#table-note')?.remove();
+        document.querySelectorAll('[data-bs-toggle="dropdown"][aria-expanded="true"]').forEach(el => el.click());
+        window.alerts = [];
+        window.alert = message => alerts.push(message);
+        sourceXml = new DOMParser().parseFromString('<table xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" eId="t1"><tr><td><p>Applicant <fillIn eId="blank" width="6em"/> suffix</p></td><td><p>Address <fillIn eId="outer" width="12em" class="custom" xml:lang="en">  Building\n <b>name</b> <fillIn width="3em" eId="nested"/> end  </fillIn> closing</p></td></tr></table>', 'text/xml');
+        view.documentContent.document = sourceXml;
+        window.originalSource = new XMLSerializer().serializeToString(sourceXml);
+        fixture = '<table id="t1" data-eid="t1"><tr><td><span class="akn-p">Applicant <span class="akn-fillIn" data-eid="blank"></span> suffix</span></td><td><span class="akn-p">Address <span class="akn-fillIn" data-eid="outer">Building <b>name</b><span class="akn-fillIn" data-eid="nested"></span> end</span> closing</span></td></tr></table>';
+        view.parent.htmlRenderer.renderXmlElement = (model, element) => fieldRenderer.transformToFragment(element, document);
+        view.editTable(document.querySelector('la-akoma-ntoso table'));
+      });
+      await page.waitForFunction(() => view.table && view.ckeditor.status === 'ready');
+      assert.equal(await page.evaluate(() => Object.keys(view.ckeditor.widgets.instances).length), 2, 'nested XML is represented by one outer widget');
+      assert.equal(await page.evaluate(() => view.table.querySelectorAll('.cke_widget_wrapper[contenteditable="false"]').length), 2);
+      assert.equal(await page.evaluate(() => CKEDITOR.version), '4.13.0');
+      assert.equal(await page.evaluate(() => {
+        view.documentContent.xpath = (expression, root) => sourceXml.evaluate(expression, root,
+          () => sourceXml.documentElement.namespaceURI, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+        return view.canEditTable(view.table);
+      }), true, 'fillIn does not trigger the unsupported-content guard');
+      assert.equal(await page.evaluate(() => view.table.querySelector('.indigo-fill-in').style.width), '6em');
+    }
+    function checkFields (result, count = 3) {
+      assert.equal(result.count, count);
+      assert.equal(result.equal, true, 'original nested field XML survives unchanged');
+      assert.equal(result.noMarkers, true);
+      assert.equal(result.sourceUnchanged, true);
+    }
+    async function saveFields () {
+      return page.evaluate(() => {
+        view.saveChanges();
+        const savedXml = new DOMParser().parseFromString(window.saved, 'text/xml');
+        const originalFields = Array.from(sourceXml.querySelectorAll('fillIn'));
+        const fields = Array.from(savedXml.querySelectorAll('fillIn'));
+        return {count: fields.length, equal: fields.every((n, i) => n.isEqualNode(originalFields[i])),
+          noMarkers: !/INDIGOFILLIN|data-fill-in-token|indigo-fill-in|cke_widget/.test(window.saved),
+          sourceUnchanged: originalSource === new XMLSerializer().serializeToString(sourceXml), text: savedXml.documentElement.textContent, xml: saved, source: originalSource};
+      });
+    }
+    await openFields();
+    // getData/setData is CKEditor's serialization and undo/clipboard boundary.
+    await page.evaluate(() => new Promise(resolve => view.ckeditor.setData(view.ckeditor.getData(), {callback: resolve})));
+    assert.equal(await page.evaluate(() => Object.keys(view.ckeditor.widgets.instances).length), 2);
+    if (process.env.FILL_IN_EDITOR_SCREENSHOT) await page.screenshot({path: process.env.FILL_IN_EDITOR_SCREENSHOT, clip: {x: 0, y: 0, width: 1280, height: 180}});
+    const fieldRoundTrip = await saveFields();
+    checkFields(fieldRoundTrip);
+    if (process.env.FILL_IN_EDITOR_EVIDENCE) fs.writeFileSync(process.env.FILL_IN_EDITOR_EVIDENCE, JSON.stringify(fieldRoundTrip, null, 2));
+
+    await openFields();
+    await page.evaluate(() => {
+      const range = view.ckeditor.createRange();
+      range.setStart(new CKEDITOR.dom.node(view.table.querySelector('td .akn-p').firstChild), 0);
+      range.collapse(true);
+      view.ckeditor.focus();
+      view.ckeditor.getSelection().selectRanges([range]);
+    });
+    await page.keyboard.type('Edited ');
+    // Even a changed preview cannot rewrite its authoritative XML subtree.
+    await page.evaluate(() => { view.table.querySelector('.indigo-fill-in').textContent = 'PREVIEW ONLY'; });
+    const edited = await saveFields();
+    checkFields(edited);
+    assert.match(edited.text, /^Edited Applicant /);
+    assert.doesNotMatch(edited.text, /PREVIEW ONLY/);
+    assert.match(edited.text, /suffixAddress/);
+    assert.match(edited.text, /end {2}.*closing/);
+
+    // Cancel never invokes XML replacement, even after changing or deleting previews.
+    await openFields();
+    const cancelled = await page.evaluate(() => {
+      const original = view.originalTable;
+      view.table.querySelector('.indigo-fill-in').closest('.cke_widget_wrapper').remove();
+      view.discardChanges(true);
+      return {saved: window.saved, sameTable: document.querySelector('la-akoma-ntoso table') === original,
+        unchanged: originalSource === new XMLSerializer().serializeToString(sourceXml)};
+    });
+    assert.deepEqual(cancelled, {saved: null, sameTable: true, unchanged: true});
+
+    // Intentional widget deletion is respected; undo restores its original subtree.
+    await openFields();
+    await page.evaluate(() => {
+      view.ckeditor.fire('saveSnapshot');
+      const widget = Object.values(view.ckeditor.widgets.instances)[0];
+      view.ckeditor.widgets.del(widget);
+      view.ckeditor.fire('saveSnapshot');
+      view.ckeditor.execCommand('undo');
+      view.ckeditor.execCommand('redo');
+      view.ckeditor.execCommand('undo');
+    });
+    assert.equal(await page.evaluate(() => view.table.querySelectorAll('[data-fill-in-token]').length), 2);
+    checkFields(await saveFields());
+    await openFields();
+    await page.evaluate(() => view.ckeditor.widgets.del(Object.values(view.ckeditor.widgets.instances).find(w => w.element.$ === view.table.querySelector('.indigo-fill-in'))));
+    const deleted = await page.evaluate(() => { view.saveChanges(); return new DOMParser().parseFromString(saved, 'text/xml').querySelectorAll('fillIn').length; });
+    assert.equal(deleted, 2, 'deleting the empty field retains the outer and nested fields');
+
+    // Duplication within the session preserves XML; the model rewrites duplicate eIds on adoption.
+    await openFields();
+    await page.evaluate(() => new Promise(resolve => {
+      const html = new DOMParser().parseFromString(view.ckeditor.getData(), 'text/html');
+      html.querySelector('td').append(html.querySelector('.indigo-fill-in').cloneNode(true));
+      view.ckeditor.setData(html.body.innerHTML, {callback: resolve});
+    }));
+    assert.equal(await page.evaluate(() => Object.keys(view.ckeditor.widgets.instances).length), 3);
+    const duplicated = await page.evaluate(() => {
+      view.saveChanges();
+      const xml = new DOMParser().parseFromString(saved, 'text/xml');
+      // This is the same rewriter used by DocumentContent.rewriteIds on adoption.
+      new indigoAkn.EidRewriter().rewriteAllEids(xml.documentElement);
+      const ids = Array.from(xml.querySelectorAll('[eId]')).map(el => el.getAttribute('eId'));
+      return {count: xml.querySelectorAll('fillIn').length, uniqueIds: ids.length === new Set(ids).size};
+    });
+    assert.deepEqual(duplicated, {count: 4, uniqueIds: true});
+
+    // Foreign/stale clipboard tokens and serialization loss must leave editing open.
+    const preservationFailures = [];
+    for (const failure of ['unknown', 'filtered', 'conversion', 'serialized-order', 'converted-order']) {
+      await openFields();
+      const outcome = await page.evaluate(failure => {
+        const originalGetData = view.ckeditor.getData;
+        const originalConvert = indigoAkn.htmlToAkn;
+        if (failure === 'unknown') view.table.querySelector('[data-fill-in-token]').dataset.fillInToken = 'foreign';
+        if (failure === 'filtered') view.ckeditor.getData = function() { return originalGetData.call(this).replace(/ data-fill-in-token="[^"]*"/g, ''); };
+        if (failure === 'conversion') indigoAkn.htmlToAkn = function(html) {
+          const result = originalConvert(html); result.firstElementChild.textContent = ''; return result;
+        };
+        if (failure === 'serialized-order') view.ckeditor.getData = function() {
+          const doc = new DOMParser().parseFromString(originalGetData.call(this), 'text/html');
+          const fields = doc.querySelectorAll('[data-fill-in-token]');
+          const first = fields[0].dataset.fillInToken;
+          fields[0].dataset.fillInToken = fields[1].dataset.fillInToken;
+          fields[1].dataset.fillInToken = first;
+          return doc.body.innerHTML;
+        };
+        if (failure === 'converted-order') indigoAkn.htmlToAkn = function(html) {
+          const result = originalConvert(html);
+          const tokens = Array.from(view.fillInPreserver.fields.keys());
+          const walker = result.ownerDocument.createTreeWalker(result, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) walker.currentNode.nodeValue = walker.currentNode.nodeValue
+            .replace(tokens[0], 'TEMP').replace(tokens[1], tokens[0]).replace('TEMP', tokens[1]);
+          return result;
+        };
+        view.saveChanges();
+        view.ckeditor.getData = originalGetData;
+        indigoAkn.htmlToAkn = originalConvert;
+        const result = {editing: view.editing, saved: window.saved, alerts: alerts.length,
+          unchanged: originalSource === new XMLSerializer().serializeToString(sourceXml)};
+        view.discardChanges(true);
+        return result;
+      }, failure);
+      preservationFailures.push({failure, ...outcome});
+      assert.deepEqual(outcome, {editing: true, saved: null, alerts: 1, unchanged: true}, failure);
+    }
+    // Filtering during startup restores the original UI and never writes XML.
+    await page.evaluate(() => {
+      window.saved = null;
+      alerts = [];
+      view.ckeditorConfig.disallowedContent = 'span[data-fill-in-token]';
+      view.editTable(document.querySelector('la-akoma-ntoso table'));
+    });
+    await page.waitForFunction(() => alerts.length === 1 && !view.editing);
+    assert.equal(await page.evaluate(() => saved), null);
+    assert.equal(await page.evaluate(() => originalSource === new XMLSerializer().serializeToString(sourceXml)), true);
+    await page.evaluate(() => delete view.ckeditorConfig.disallowedContent);
+
+    // Entire-table deletion must retain session identity and support Cancel,
+    // including after actual keyboard deletion and undo/redo restoration.
+    const deletionOutcomes = [];
+    for (const mode of ['empty-data', 'keyboard-redo', 'save-deletion']) {
+      await openFields();
+      if (mode === 'keyboard-redo') {
+        await page.evaluate(() => {
+          view.ckeditor.focus();
+          view.ckeditor.fire('saveSnapshot');
+          const range = view.ckeditor.createRange();
+          range.selectNodeContents(view.ckeditor.editable());
+          view.ckeditor.getSelection().selectRanges([range]);
+        });
+        await page.keyboard.press('Backspace');
+        await page.evaluate(() => {
+          view.ckeditor.fire('saveSnapshot');
+          view.ckeditor.execCommand('undo');
+          view.ckeditor.execCommand('redo');
+        });
+      } else {
+        await page.evaluate(() => new Promise(resolve => view.ckeditor.setData('', {callback: resolve})));
+      }
+      const outcome = await page.evaluate(mode => {
+        const original = view.originalTable;
+        const noTable = !view.editable.querySelector('table') && !view.table;
+        const editable = view.editable;
+        if (mode === 'save-deletion') {
+          view.saveChanges();
+          // The fixture's render stub does not rebuild the page after deletion.
+          editable.append(original);
+        } else view.discardChanges(true);
+        return {noTable, editing: view.editing, editor: !!view.ckeditor, saved,
+          restored: mode === 'save-deletion' || document.querySelector('la-akoma-ntoso table') === original};
+      }, mode);
+      deletionOutcomes.push({mode, ...outcome});
+      assert.deepEqual(outcome, {noTable: true, editing: false, editor: false,
+        saved: mode === 'save-deletion' ? 'DELETED' : null, restored: true}, mode);
+    }
+
+    // Exercise real model rejection and acceptance, not the capture-only stub.
+    await openFields();
+    await page.evaluate(() => view.discardChanges(true));
+    await page.evaluate(() => {
+      sourceXml = new DOMParser().parseFromString('<table xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" eId="t1"><tr><td><p>Name <fillIn width="6em"/></p></td><td rowspan="2"><p>blocked</p></td></tr><tr><td colspan="2"><p>overlap</p></td></tr></table>', 'text/xml');
+      view.documentContent.document = sourceXml;
+      originalSource = new XMLSerializer().serializeToString(sourceXml);
+      view.editTable(document.querySelector('la-akoma-ntoso table'));
+    });
+    await page.waitForFunction(() => view.table && view.ckeditor.status === 'ready');
+    const modelRejection = await page.evaluate(() => {
+      window.modelErrors = [];
+      Indigo.errorView = {show: e => modelErrors.push(String(e))};
+      window.captureReplaceNode = view.documentContent.replaceNode;
+      view.documentContent.replaceNode = function(oldNode, newNodes) {
+        return Indigo.DocumentContent.prototype.replaceNode.call({xmlDocument: sourceXml, rewriteIds: () => {}}, oldNode, newNodes);
+      };
+      window.saveEvents = 0;
+      view.on('save', () => saveEvents++);
+      view.saveChanges();
+      return {editing: view.editing, editor: !!view.ckeditor, unchanged: originalSource === new XMLSerializer().serializeToString(sourceXml),
+        errors: modelErrors, saveEvents};
+    });
+    assert.equal(modelRejection.editing, true);
+    assert.equal(modelRejection.editor, true);
+    assert.equal(modelRejection.unchanged, true);
+    assert.equal(modelRejection.saveEvents, 0);
+    assert.match(modelRejection.errors.join(' '), /overlapping spans/);
+    // Correct the rejected edit and retry in the same session.
+    const modelAcceptance = await page.evaluate(() => {
+      view.table.rows[1].cells[0].colSpan = 1;
+      view.saveChanges();
+      const fields = sourceXml.querySelectorAll('fillIn');
+      const result = {editing: view.editing, editor: !!view.ckeditor, saveEvents,
+        fields: fields.length, width: fields[0].getAttribute('width')};
+      view.documentContent.replaceNode = captureReplaceNode;
+      view.off('save');
+      return result;
+    });
+    assert.deepEqual(modelAcceptance, {editing: false, editor: false, saveEvents: 1, fields: 1, width: '6em'});
+
+    await openFields();
+    await page.evaluate(() => view.discardChanges(true));
+    // A missing preview must fail before changing UI state or the source.
+    const mismatched = await page.evaluate(() => {
+      const original = document.querySelector('la-akoma-ntoso table');
+      view.parent.htmlRenderer.renderXmlElement = () => {
+        const fragment = document.createDocumentFragment(); fragment.append(document.createElement('table')); return fragment;
+      };
+      alerts = [];
+      view.editTable(original);
+      return {editing: view.editing, original: original === document.querySelector('la-akoma-ntoso table'),
+        alerts: alerts.length, unchanged: originalSource === new XMLSerializer().serializeToString(sourceXml)};
+    });
+    assert.deepEqual(mismatched, {editing: false, original: true, alerts: 1, unchanged: true});
+    if (process.env.FILL_IN_EDITOR_EVIDENCE) {
+      const result = JSON.parse(fs.readFileSync(process.env.FILL_IN_EDITOR_EVIDENCE, 'utf8'));
+      result.regressions = {preservationFailures, deletionOutcomes, modelRejection, modelAcceptance};
+      fs.writeFileSync(process.env.FILL_IN_EDITOR_EVIDENCE, JSON.stringify(result, null, 2));
+    }
+    console.log('PASS: ordered tokens, empty-table save/cancel and undo/redo, real model rejection and correction/retry');
+    console.log('PASS: independent lossless nested XML preservation; CKEditor 4.13 widgets, unchanged/edited save, cancel, delete/undo, duplication and safe failure paths');
     console.log('PASS: unclipped dropdowns and horizontal table scrolling, formatting, unchanged save/cancel, selection controls, ' + cases.length + ' shared layout cases, and real CKEditor save normalization with nested tables and metadata preservation');
   } finally {
     if (browser) await browser.close();

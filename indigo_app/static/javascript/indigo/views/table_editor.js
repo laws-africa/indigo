@@ -49,6 +49,8 @@
       CKEDITOR.dtd.$editable.th = 1;
       CKEDITOR.dtd.$editable.td = 1;
       this.ckeditorConfig = {
+        extraPlugins: 'indigofillin',
+        extraAllowedContent: 'span(indigo-fill-in){width}',
         enterMode: CKEDITOR.ENTER_BR,
         shiftEnterMode: CKEDITOR.ENTER_BR,
         coreStyles_bold: {element: 'b', overrides: 'strong'},
@@ -60,7 +62,7 @@
 
         // this must align with the elements and attributes supported by indigo-akn
         // https://github.com/laws-africa/indigo-akn/blob/master/src/xsl.js
-        allowedContent: 'a[!data-href,!href]; img[!src,!data-src]; span(*)[data-eid];' +
+        allowedContent: 'a[!data-href,!href]; img[!src,!data-src]; span(*)[data-eid,data-fill-in-token,title];' +
                         'b; i; u; p(*)[data-eid];' +
                         'sup; sub;' +
                         'table(*)[id,data-eid]; thead; tbody; tr;' +
@@ -131,41 +133,37 @@
     },
 
     saveChanges: function(e) {
-      if (!this.editing || !this.table) return;
+      if (!this.editing) return;
 
-      var table,
-          oldTable = this.documentContent.getElementByScopedId(this.table.id),
-          html;
-
-      html = $.parseHTML(this.ckeditor.getData()) || [];
-      for (var i = 0; i < html.length; i++) {
-        table = html[i];
-        if (table.tagName !== 'TABLE') table = table.querySelector('table');
-        if (table) break;
-      }
-
-      // stop editing
-      this.editTable(null);
-
-      if (table) {
-        // get new xml
-        table = indigoAkn.htmlToAkn(table);
-      }
-
-      if (table) {
-        table.querySelectorAll('table').forEach(this.removeRedundantColspans.bind(this));
-        // Retain the legacy PDF-only override from source XML. It is not
-        // exposed to HTML, CKEditor or the HTML-to-AKN converter.
-        if (oldTable && oldTable.hasAttribute('fontsize')) {
-          table.firstElementChild.setAttribute('fontsize', oldTable.getAttribute('fontsize'));
+      const oldTable = this.sourceTable;
+      try {
+        const html = $.parseHTML(this.ckeditor.getData()) || [];
+        let table = null;
+        for (const node of html) {
+          table = node.tagName === 'TABLE' ? node : node.querySelector?.('table');
+          if (table) break;
         }
-        // update DOM
-        this.documentContent.replaceNode(oldTable, [table]);
-      } else {
-        // remove the table
-        this.documentContent.replaceNode(oldTable, null);
+        const liveTable = this.editable.querySelector('table');
+        if (!!table !== !!liveTable) throw new Error('The editor could not preserve the table.');
+        if (table) {
+          const expected = this.fillInPreserver.prepare(table, liveTable);
+          table = indigoAkn.htmlToAkn(table);
+          this.fillInPreserver.restore(table, expected);
+          table.querySelectorAll('table').forEach(this.removeRedundantColspans.bind(this));
+          // Retain the deprecated PDF-only override directly from source XML.
+          if (oldTable.hasAttribute('fontsize')) {
+            table.firstElementChild.setAttribute('fontsize', oldTable.getAttribute('fontsize'));
+          }
+        }
+        // The model returns undefined on rejection, a node on replacement and
+        // null on successful deletion. Keep editing until it accepts the change.
+        const accepted = this.documentContent.replaceNode(oldTable, table ? [table] : null);
+        if (accepted === undefined) throw new Error('The document could not accept the edited table.');
+      } catch (error) {
+        alert($t('The table could not be saved. Your changes are still open.') + '\n' + (error.message || error));
+        return;
       }
-
+      this.editTable(null);
       this.parent.render();
       this.trigger('save');
     },
@@ -200,7 +198,7 @@
     },
 
     discardChanges: function(force) {
-      if (!this.editing || !this.table) return;
+      if (!this.editing) return;
       if (!force && !confirm($t("You'll lose your changes, are you sure?"))) return;
 
       var editable = this.editable,
@@ -218,12 +216,22 @@
     editTable: function(table) {
       var self = this;
 
-      if (this.table === table) return;
+      if (table ? this.table === table : !this.editing) return;
 
       if (table) {
         // cancel existing edit
-        if (this.table) {
-          this.discardChanges(null, true);
+        if (this.editing) {
+          this.discardChanges(true);
+        }
+
+        let renderedTable, preserver, source;
+        try {
+          source = this.documentContent.getElementByScopedId(table.id);
+          renderedTable = this.parent.htmlRenderer.renderXmlElement(this.documentContent.document, source).firstElementChild;
+          preserver = new Indigo.FillInPreserver(source, renderedTable);
+        } catch (error) {
+          alert($t('The table could not be opened for editing.') + '\n' + error.message);
+          return;
         }
 
         // disable other table edit buttons
@@ -239,9 +247,9 @@
         // Re-rendering the table ensures we're not editing any elements that the editor has
         // added, such as annotations.
         this.originalTable = table;
-        table = this.parent.htmlRenderer.renderXmlElement(
-          this.documentContent.document, this.documentContent.getElementByScopedId(table.id)
-        ).firstElementChild;
+        this.sourceTable = source;
+        table = renderedTable;
+        this.fillInPreserver = preserver;
         this.originalTable.parentElement.replaceChild(table, this.originalTable);
 
         $(table).closest('.table-editor-wrapper').addClass('table-editor-active');
@@ -254,6 +262,13 @@
           self.table = self.editable.querySelector('table');
           if (!self.table) {
             throw "CKEditor ready, but no table in editable. " + table.id;
+          }
+          try {
+            self.fillInPreserver.validateInitial(self.table);
+          } catch (error) {
+            alert($t('The table could not be opened for editing.') + '\n' + error.message);
+            self.discardChanges(true);
+            return;
           }
           self.manageTableWidth(self.table);
           self.updateToolbar();
@@ -276,7 +291,9 @@
         this.ckeditor.destroy();
         this.ckeditor = null;
 
+        this.fillInPreserver = null;
         this.originalTable = null;
+        this.sourceTable = null;
         this.table = null;
         this.editable = null;
         this.editing = false;
@@ -290,6 +307,21 @@
 
     setupCKEditorInstance: function(ckeditor) {
       var self = this;
+
+      // CKEditor replaces table DOM nodes when restoring data or undo snapshots.
+      // Rebind the table and width observers instead of retaining detached nodes.
+      const refreshTable = function() {
+        if (!self.editing || !self.editable) return;
+        const table = self.editable.querySelector('table');
+        if (table !== self.table) {
+          self.observers.forEach(observer => observer.disconnect());
+          self.observers = [];
+          self.table = table;
+          if (table) self.manageTableWidth(table);
+        }
+      };
+      ckeditor.on('dataReady', refreshTable);
+      ckeditor.on('loadSnapshot', refreshTable, null, null, 100);
 
       // watch selection change
       ckeditor.on('selectionChange', _.bind(this.selectionChanged, this));

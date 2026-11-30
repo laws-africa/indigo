@@ -555,3 +555,13 @@ body.document-editor-view {
 .splitter-dragging iframe {
   pointer-events: none;
 }
+
+// Opaque fillIn previews inside the inline table editor.
+.table-editor-active .indigo-fill-in {
+  display: inline-block;
+  overflow-wrap: anywhere;
+  background: #edf3fa;
+  border-bottom: 1px dotted #526579;
+  padding: 0 0.15em;
+  white-space: normal;
+}

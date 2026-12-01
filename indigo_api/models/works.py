@@ -889,6 +889,10 @@ class PublicationDocument(models.Model):
     # either file or trusted_url should be provided
     file = models.FileField(_("file"), upload_to=publication_document_filename)
     trusted_url = models.URLField(_("trusted URL"), null=True, blank=True)
+    expression_frbr_uri = models.CharField(
+        _("expression FRBR URI"), max_length=2048, null=True, blank=True,
+        help_text=_("The expression FRBR URI of the gazette containing this publication document."),
+    )
     size = models.IntegerField(_("file size"), null=True)
     filename = models.CharField(_("file name"), max_length=255)
     mime_type = models.CharField(_("file MIME type"), max_length=255)

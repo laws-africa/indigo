@@ -626,13 +626,16 @@ class ContentAPIV2TestMixin:
 
     def test_published_publication_document_trusted_url(self):
         work = Work.objects.get(frbr_uri='/akn/za/act/1880/1')
+        uri = '/akn/za/officialGazette/government-gazette/1880-10-12/1/eng@1880-10-12'
+        work.publication_document.expression_frbr_uri = uri
         work.publication_document.start_page = 36
         work.publication_document.save()
         response = self.client.get(self.api_path + '/akn/za/act/1880/1/eng@1880-10-12.json')
         self.assertEqual(response.status_code, 200)
 
-        self.assertEqual(response.data['publication_document']['url'], 'https://example.com/foo.pdf')
+        self.assertIn('/media/publication/', response.data['publication_document']['url'])
         self.assertTrue(response.data['publication_document']['has_trusted_url'])
+        self.assertEqual(uri, response.data['publication_document']['expression_frbr_uri'])
         self.assertEqual(response.data['publication_document']['start_page'], 36)
 
     def test_published_publication_document(self):
@@ -643,6 +646,20 @@ class ContentAPIV2TestMixin:
                      f'http://{self.api_host}{self.api_path}/akn/za/act/2014/10/media/publication/za-act-2014-10-publication-document.pdf')
         self.assertFalse(response.data['publication_document']['has_trusted_url'])
         self.assertIsNone(response.data['publication_document']['start_page'])
+        self.assertIsNone(response.data['publication_document']['expression_frbr_uri'])
+
+    def test_publication_document_expression_uri_in_api(self):
+        work = Work.objects.get(frbr_uri='/akn/za/act/1880/1')
+        uri = '/akn/za/officialGazette/government-gazette/1880-10-12/1/eng@1880-10-12'
+        publication = work.publication_document
+        publication.trusted_url = None
+        publication.expression_frbr_uri = uri
+        publication.save(update_fields=['expression_frbr_uri', 'trusted_url'])
+        response = self.client.get(self.api_path + '/akn/za/act/1880/1/eng@1880-10-12.json')
+        self.assertEqual(200, response.status_code)
+        self.assertEqual(uri, response.data['publication_document']['expression_frbr_uri'])
+        self.assertNotEqual(publication.trusted_url, response.data['publication_document']['url'])
+        self.assertIn('/media/publication/', response.data['publication_document']['url'])
 
     def test_published_publication_document_null_trusted_url_is_false(self):
         work = Work.objects.get(frbr_uri='/akn/za/act/2014/10')

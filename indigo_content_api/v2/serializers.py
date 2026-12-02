@@ -66,12 +66,10 @@ class PublicationDocumentSerializer(PublicationDocumentSerializerBase):
     class Meta:
         model = PublicationDocument
         # Don't include the trusted_url field (but do include whether the URL is trusted as a boolean)
-        fields = ('url', 'filename', 'mime_type', 'size', 'has_trusted_url', 'start_page')
+        fields = ('url', 'filename', 'mime_type', 'size', 'has_trusted_url', 'start_page', 'expression_frbr_uri')
 
     @extend_schema_field(OpenApiTypes.URI)
     def get_url(self, instance):
-        if instance.trusted_url:
-            return instance.trusted_url
 
         uri = self.get_work_uri(instance)
         return reverse_content_api('indigo_content_api:published-document-publication',

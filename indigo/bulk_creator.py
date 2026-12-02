@@ -671,8 +671,10 @@ The amendment has already been linked, so start at Step 3 of https://docs.laws.a
             pub_doc = PublicationDocument()
             pub_doc.work = work
             pub_doc.file = None
+            pub_doc.expression_frbr_uri = pub_doc_details.get('expression_frbr_uri')
             pub_doc.trusted_url = pub_doc_details.get('url')
             pub_doc.size = pub_doc_details.get('size')
+            pub_doc.mime_type = pub_doc_details.get('mimetype') or 'application/pdf'
             pub_doc.save()
 
     def create_link_gazette_task(self, work, row):

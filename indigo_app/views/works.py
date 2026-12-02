@@ -46,6 +46,8 @@ log = logging.getLogger(__name__)
 
 def publication_document_response(publication_document):
     """Return a publication document using a locale-specific resolver when available."""
+    if publication_document.file:
+        return view_attachment(publication_document)
     resolver = plugins.for_work('publication-document-resolver', publication_document.work)
     if resolver:
         response = resolver.get_response(publication_document)
@@ -54,7 +56,7 @@ def publication_document_response(publication_document):
 
     if publication_document.trusted_url:
         return redirect(publication_document.trusted_url)
-    return view_attachment(publication_document)
+    raise Http404("Publication document is unavailable.")
 
 
 class WorkViewBase(PlaceViewBase, SingleObjectMixin):
@@ -1218,6 +1220,8 @@ class FindPublicationDocumentView(PlaceViewBase, TemplateView):
                     {
                         'name': doc.get('name'),
                         'trusted_url': doc.get('url'),
+                        'expression_frbr_uri': doc.get('expression_frbr_uri'),
+                        'preview_url': doc.get('preview_url') or doc.get('url'),
                         'size': doc.get('size'),
                         'mimetype': doc.get('mimetype')
                     }
@@ -1236,6 +1240,8 @@ class WorkFormPublicationDocumentView(PlaceViewBase, TemplateView):
     class Form(forms.ModelForm):
         publication_document_file = forms.FileField(required=False)
         publication_document_trusted_url = forms.URLField(required=False, widget=forms.HiddenInput())
+        publication_document_expression_frbr_uri = forms.CharField(required=False, widget=forms.HiddenInput())
+        publication_document_preview_url = forms.URLField(required=False, widget=forms.HiddenInput())
         publication_document_size = forms.IntegerField(required=False, widget=forms.HiddenInput())
         publication_document_mime_type = forms.CharField(required=False, widget=forms.HiddenInput())
         publication_document_start_page = forms.IntegerField(
@@ -1251,6 +1257,8 @@ class WorkFormPublicationDocumentView(PlaceViewBase, TemplateView):
             model = Work
             fields = (
                 'publication_document_trusted_url',
+                'publication_document_expression_frbr_uri',
+                'publication_document_preview_url',
                 'publication_document_size',
                 'publication_document_mime_type',
                 'publication_document_start_page',
@@ -1285,6 +1293,8 @@ class WorkFormPublicationDocumentView(PlaceViewBase, TemplateView):
                 selected_form = formset.forms[int(form_id)]
                 initial.update({
                     'publication_document_trusted_url': selected_form.cleaned_data['trusted_url'],
+                    'publication_document_expression_frbr_uri': selected_form.cleaned_data['expression_frbr_uri'],
+                    'publication_document_preview_url': selected_form.cleaned_data['preview_url'],
                     'publication_document_size': selected_form.cleaned_data['size'],
                     'publication_document_mime_type': selected_form.cleaned_data['mimetype'],
                     'delete_publication_document': 'on',

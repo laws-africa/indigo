@@ -76,6 +76,30 @@ class WorksTest(testcases.TestCase):
                 self.assertIn('Choose commencing work', html)
                 self.assertIn(f'value="{commencing_work_id}"', html)
 
+    def test_finder_selection_keeps_identity_separate_from_preview(self):
+        from django.urls import reverse
+        from unittest.mock import patch
+        from indigo_app.views.works import FindPublicationDocumentView
+        uri = '/akn/za/officialGazette/government-gazette/2024-01-01/1/eng@2024-01-01'
+        preview = 'https://editor.example/gm/gazette/1/file'
+        candidate = {'name': 'Gazette 1', 'expression_frbr_uri': uri, 'preview_url': preview,
+                     'size': 100, 'mimetype': 'application/pdf'}
+        with patch.object(FindPublicationDocumentView.Form, 'find_possible_documents', return_value=[candidate]):
+            response = self.client.post(reverse('work_form_find_publication_document', args=['za']),
+                                        {'work-publication_date': '2024-01-01'})
+        self.assertContains(response, preview)
+        self.assertContains(response, uri)
+        selected = self.client.post(reverse('work_form_attach_publication_document', args=['za']) + '?form=0', {
+            'pubdoc-TOTAL_FORMS': '1', 'pubdoc-INITIAL_FORMS': '1',
+            'pubdoc-0-name': 'Gazette 1', 'pubdoc-0-expression_frbr_uri': uri,
+            'pubdoc-0-preview_url': preview, 'pubdoc-0-trusted_url': '',
+            'pubdoc-0-size': '100', 'pubdoc-0-mimetype': 'application/pdf',
+        })
+        self.assertContains(selected, uri)
+        self.assertContains(selected, preview)
+        self.assertEqual('', selected.context['form']['publication_document_trusted_url'].value())
+        self.assertEqual(uri, selected.context['form']['publication_document_expression_frbr_uri'].value())
+
     def test_publication_document_start_page_on_detail_page(self):
         work = Work.objects.get(frbr_uri='/akn/za/act/2014/10')
 

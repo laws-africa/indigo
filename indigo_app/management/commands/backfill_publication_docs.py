@@ -77,13 +77,15 @@ Otherwise, find it and upload it manually.'''
 
                 if len(publications) == 1:
                     pub_doc_details = publications[0]
-                    self.stdout.write(self.style.NOTICE("Linking publication document {} to {}".format(pub_doc_details.get('url'), work)))
+                    self.stdout.write(self.style.NOTICE("Linking publication document {} to {}".format(pub_doc_details.get('expression_frbr_uri') or pub_doc_details.get('url'), work)))
 
                     pub_doc = PublicationDocument()
                     pub_doc.work = work
                     pub_doc.file = None
+                    pub_doc.expression_frbr_uri = pub_doc_details.get('expression_frbr_uri')
                     pub_doc.trusted_url = pub_doc_details.get('url')
                     pub_doc.size = pub_doc_details.get('size')
+                    pub_doc.mime_type = pub_doc_details.get('mimetype') or 'application/pdf'
                     if not self.dry_run:
                         pub_doc.save()
 

@@ -187,12 +187,10 @@ class PublicationDocumentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PublicationDocument
-        fields = ('url', 'filename', 'mime_type', 'size', 'trusted_url', 'start_page')
+        fields = ('url', 'filename', 'mime_type', 'size', 'trusted_url', 'start_page', 'expression_frbr_uri')
         read_only_fields = fields
 
     def get_url(self, instance):
-        if instance.trusted_url:
-            return instance.trusted_url
         # HACK HACK HACK
         # TODO: this is a hack until we can teach indigo to be aware that
         #  the API might live on a different host

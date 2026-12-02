@@ -26,13 +26,28 @@ def remove_punctuation(value):
     return value
 
 
+class PublicationExpressionUriField(forms.CharField):
+    """An optional, canonical expression identity supplied by the finder."""
+    def to_python(self, value):
+        value = super().to_python(value)
+        if value:
+            try:
+                uri = FrbrUri.parse(value)
+                if not uri.language or not uri.expression_date:
+                    raise ValueError()
+                return uri.expression_uri()
+            except ValueError:
+                raise ValidationError(_("Enter an expression FRBR URI."))
+        return value
+
+
 class WorkForm(forms.ModelForm):
     class Meta:
         model = Work
         fields = (
             'title', 'frbr_uri', 'assent_date', 'parent_work', 'commenced',
             'repealed_by', 'repealed_date', 'repealed_verb', 'repealed_note', 'publication_name', 'publication_number', 'publication_date',
-            'publication_document_trusted_url', 'publication_document_size', 'publication_document_mime_type',
+            'publication_document_trusted_url', 'publication_document_expression_frbr_uri', 'publication_document_size', 'publication_document_mime_type',
             'publication_document_start_page',
             'stub', 'principal', 'taxonomy_topics', 'as_at_date_override', 'consolidation_note_override', 'country', 'locality',
             'disclaimer',
@@ -57,6 +72,7 @@ class WorkForm(forms.ModelForm):
     delete_publication_document = forms.BooleanField(required=False)
     taxonomy_topics = forms.ModelMultipleChoiceField(queryset=TaxonomyTopic.objects.all(), required=False)
     publication_document_trusted_url = forms.URLField(required=False)
+    publication_document_expression_frbr_uri = PublicationExpressionUriField(required=False, widget=forms.HiddenInput())
     publication_document_size = forms.IntegerField(required=False)
     publication_document_mime_type = forms.CharField(required=False)
     publication_document_start_page = forms.IntegerField(
@@ -330,6 +346,7 @@ class WorkForm(forms.ModelForm):
     def save_publication_document(self):
         pub_doc_file = self.cleaned_data['publication_document_file']
         pub_doc_url = self.cleaned_data['publication_document_trusted_url']
+        pub_doc_uri = self.cleaned_data.get('publication_document_expression_frbr_uri')
         start_page = self.cleaned_data['publication_document_start_page']
 
         try:
@@ -355,14 +372,15 @@ class WorkForm(forms.ModelForm):
             pub_doc.start_page = start_page
             pub_doc.save()
 
-        elif pub_doc_url:
+        elif pub_doc_uri or pub_doc_url:
             if existing:
                 # ensure any previously uploaded file is deleted
                 existing.delete()
 
             pub_doc = PublicationDocument(work=self.instance)
             pub_doc.file = None
-            pub_doc.trusted_url = pub_doc_url
+            pub_doc.expression_frbr_uri = pub_doc_uri or None
+            pub_doc.trusted_url = pub_doc_url or None
             pub_doc.size = self.cleaned_data['publication_document_size']
             pub_doc.mime_type = self.cleaned_data['publication_document_mime_type']
             pub_doc.start_page = start_page
@@ -609,6 +627,8 @@ class ConsolidationsBaseFormset(ConsolidationsFormSet):
 class FindPubDocForm(forms.Form):
     name = forms.CharField(required=False, widget=forms.HiddenInput())
     trusted_url = forms.URLField(required=False, widget=forms.HiddenInput())
+    expression_frbr_uri = PublicationExpressionUriField(required=False, widget=forms.HiddenInput())
+    preview_url = forms.URLField(required=False, widget=forms.HiddenInput())
     size = forms.IntegerField(required=False, widget=forms.HiddenInput())
     mimetype = forms.CharField(required=False, widget=forms.HiddenInput())
 

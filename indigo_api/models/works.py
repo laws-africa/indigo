@@ -924,17 +924,21 @@ class PublicationDocument(models.Model):
             self.filename,
         ])
 
-    def get_file(self):
+    def get_resolved_file(self):
+        """Return an uploaded or provider-resolved file without fetching a legacy URL."""
+        if self.file:
+            return self.file
         resolver = plugins.for_work('publication-document-resolver', self.work)
         if resolver:
             file = resolver.get_file(self)
             if file is not None:
                 return file
 
-        if self.file:
-            return self.file
-
-        elif self.trusted_url:
+    def get_file(self):
+        file = self.get_resolved_file()
+        if file is not None:
+            return file
+        if self.trusted_url:
             # if we have a trusted URL but no file, we can try to fetch the file from the URL and return it
             # this allows us to support publication documents that are hosted externally, e.g. on a government website
             response = requests.get(self.trusted_url)

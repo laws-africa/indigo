@@ -3,7 +3,18 @@
 <div class="mb-3 row">
   <label class="col-2">{% trans 'Publication document' %}</label>
   <div class="col">
-    {% if form.publication_document_trusted_url.value %}
+    {% if form.publication_document_expression_frbr_uri.value %}
+      <div class="mb-2">
+        {% if form.publication_document_preview_url.value %}<a href="{{ form.publication_document_preview_url.value }}" target="_blank" rel="noopener">{% endif %}
+          {{ form.publication_document_expression_frbr_uri.value }}
+        {% if form.publication_document_preview_url.value %}</a>{% endif %}
+        <span class="text-muted">({{ form.publication_document_size.value|filesizeformat }})</span>
+      </div>
+      <button hx-delete="{% url 'work_form_attach_publication_document' place.place_code %}?frbr_uri={{ work.frbr_uri }}"
+              hx-target=".publication-document-wrapper" type="button" class="btn btn-outline-danger mb-2">
+        {% trans 'Remove' %}
+      </button>
+    {% elif form.publication_document_trusted_url.value %}
       <div class="mb-2">
         <a href="{{ form.publication_document_trusted_url.value }}"
            target="_blank" rel="noopener"
@@ -84,3 +95,7 @@
 <input type="hidden"
        value="{{ form.publication_document_trusted_url.value|default_if_none:'' }}"
        name="{{ form.publication_document_trusted_url.html_name }}">
+
+<input type="hidden"
+       value="{{ form.publication_document_expression_frbr_uri.value|default_if_none:'' }}"
+       name="{{ form.publication_document_expression_frbr_uri.html_name }}">

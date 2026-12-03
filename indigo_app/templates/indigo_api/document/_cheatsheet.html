@@ -426,6 +426,55 @@ ITEMS
             </div>
             {% endblock %}
 
+            {% block cheat-sandwich %}
+              <div class="card">
+                <a href="#cheat-sandwich" data-bs-toggle="collapse" class="card-header">{% trans "Sandwich provisions and full dedent" %}</a>
+                <div id="cheat-sandwich" class="collapse" data-parent="#cheat-accordion">
+                  <div class="card-body">
+                    <p>{% blocktrans trimmed %}
+                      A sandwich provision starts a sentence, interrupts it with numbered provisions, then continues it afterwards. Add <code>akn--sandwich</code> to the existing owning <code>SEC</code>, <code>SUBSEC</code> or <code>PARA</code>.
+                    {% endblocktrans %}</p>
+                    <p>{% blocktrans trimmed %}
+                      In PDF exports that support these classes, the owner's separate continuation and closing prose starts at the page's left text margin. The opening numbered line and numbered children keep their usual layout. Support depends on the export format; the normal web view does not show this dedent.
+                    {% endblocktrans %}</p>
+                    <div class="row">
+                      <div class="col">
+                        <pre class="editor-snippet">SUBSEC.akn--sandwich (1)
+
+  A person who—
+
+  PARA (a)
+
+    holds a permit; and
+
+  PARA (b)
+
+    pays the prescribed fee,
+
+  may apply for registration.</pre>
+                      </div>
+                      <div class="col">
+                        <p class="small text-muted">{% trans "PDF layout (illustration)" %}</p>
+                        <la-akoma-ntoso class="akoma-ntoso-snippet">
+                          <div style="margin-left:1.5em">(1) A person who—</div>
+<div style="margin:0.75em 0 0.75em 3em"><div>(a) holds a permit; and</div><div style="margin-top:0.5em">(b) pays the prescribed fee,</div></div>
+<div>may apply for registration.</div>
+                        </la-akoma-ntoso>
+                      </div>
+                    </div>
+                    <p>{% blocktrans trimmed %}
+                      Keep the closing text inside the provision it belongs to: in this example, indent it under the subsection, at the same level as <code>PARA</code>. Do not put it inside paragraph (b), move numbered children, or use <code>QUOTE</code> merely to change indentation.
+                    {% endblocktrans %}</p>
+                    <p>{% blocktrans trimmed %}
+                      For one unnumbered paragraph, use <code>P.akn--full-dedent</code> followed by its text on the same line. This resets that paragraph's left and first-line indentation to the page text margin independently of <code>akn--sandwich</code>.
+                    {% endblocktrans %}</p>
+                    <pre class="editor-snippet">P.akn--full-dedent This continuation starts at the page text margin.</pre>
+                    <p>{% trans "Preserve any existing classes when adding these classes, and check a supported PDF export after editing." %}</p>
+                  </div>
+                </div>
+              </div>
+            {% endblock %}
+
             {% block cheat-special %}
               <div class="card">
                 <a href="#cheat-special" data-bs-toggle="collapse" class="card-header">{% trans "Insert a special character" %}</a>

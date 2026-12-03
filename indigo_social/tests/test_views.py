@@ -1,5 +1,6 @@
 from django.test import testcases, override_settings
 from django.contrib.auth.models import User
+from django.urls import reverse
 
 from indigo_social.badges import badges
 from indigo_app.tests.utils import TEST_STORAGES
@@ -15,6 +16,14 @@ class SocialViewsTest(testcases.TestCase):
     def test_contributor_page(self):
         response = self.client.get('/contributors/')
         self.assertEqual(response.status_code, 200)
+
+    def test_contributor_with_plus_in_username(self):
+        user = User.objects.create_user(username='editor+test')
+        profile_url = f'/contributors/{user.username}'
+
+        response = self.client.get(reverse('indigo_social:contributors'))
+        self.assertContains(response, f'href="{profile_url}"')
+        self.assertEqual(self.client.get(profile_url).status_code, 200)
 
     def test_profile_page(self):
         user = User.objects.first()

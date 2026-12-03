@@ -47,6 +47,10 @@ class SocialViewsTest(testcases.TestCase):
         response = self.client.get('/contributors/{}/activity/'.format(user.username))
         self.assertEqual(response.status_code, 200)
 
+    def test_tasks_page_for_unknown_user_returns_404(self):
+        url = reverse('indigo_social:user_tasks', kwargs={'username': 'missing!user'})
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_bage_list_page(self):
         response = self.client.get('/badges/')
         self.assertEqual(response.status_code, 200)

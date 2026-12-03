@@ -184,8 +184,9 @@ class UserTasksView(UserTasksBaseView):
     template_name = 'indigo_social/user_tasks.html'
 
     def get_context_data(self, **kwargs):
+        user = get_object_or_404(User, username=kwargs['username'])
         context = super(UserTasksView, self).get_context_data(**kwargs)
-        context['user'] = User.objects.get(username=kwargs['username'])
+        context['user'] = user
         return context
 
 

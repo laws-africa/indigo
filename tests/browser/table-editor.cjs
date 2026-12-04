@@ -220,6 +220,33 @@ async function run () {
     await openTableFormatting();
     await page.click('.table-toggle-border');
     assert.equal(await page.evaluate(() => view.table.classList.contains('akn--no-border')), true);
+    // Use the real selected-cell control on a borderless table.
+    const top = '.table-cell-border[data-side="top"]';
+    await page.evaluate(() => {
+      const cell = view.table.querySelector('td');
+      view.ckeditor.getSelection().selectElement(new CKEDITOR.dom.element(cell));
+      view.updateToolbar();
+    });
+    await page.click('.table-cell-border-toggle');
+    assert.equal(await page.$eval('.table-cell-border-toggle', el => el.getAttribute('aria-expanded')), 'true');
+    await page.select(top, 'on');
+    await page.click('.table-cell-border-toggle');
+    assert.equal(await page.evaluate(() => getComputedStyle(view.table.rows[0].cells[0]).borderTopStyle), 'solid');
+    assert.equal(await page.evaluate(() => getComputedStyle(view.table.rows[0].cells[0]).borderBottomStyle), 'none');
+    await page.evaluate(() => view.ckeditor.execCommand('undo'));
+    await page.waitForFunction(() => !view.table.querySelector('.akn--border-top'));
+    await page.evaluate(() => view.ckeditor.execCommand('redo'));
+    await page.waitForFunction(() => !!view.table.querySelector('.akn--border-top'));
+    await page.evaluate(() => {
+      const cell = view.table.rows[0].cells[0];
+      view.ckeditor.getSelection().selectElement(new CKEDITOR.dom.element(cell));
+      view.insertRowAbove();
+    });
+    assert.equal(await page.evaluate(() => view.table.rows[0].cells[0].classList.contains('akn--border-top')), true);
+    assert.equal(await page.evaluate(() => view.table.rows[1].cells[0].classList.contains('akn--border-top')), false);
+    await page.evaluate(() => view.ckeditor.execCommand('undo'));
+    await page.waitForFunction(() => view.table.rows.length === 1);
+    assert.equal(await page.evaluate(() => view.table.rows[0].cells[0].classList.contains('akn--border-top')), true, 'undo row insertion preserves the earlier border edit');
     // HTML cannot introduce an override absent from the original XML.
     await page.evaluate(() => {
       sourceXml.documentElement.removeAttribute('fontsize');
@@ -227,8 +254,23 @@ async function run () {
     });
     assert.equal(await page.evaluate(() => view.ckeditor.filter.check('table[fontsize]')), false);
     saved = await page.evaluate(() => { view.saveChanges(); return window.saved; });
+    assert.match(saved, /akn--border-top/);
+    assert.doesNotMatch(saved, /render-cell-borders|border-top\s*:/);
     assert.doesNotMatch(saved, /fontsize=/);
     assert.match(saved, /class="[^"]*akn--no-border[^"]*"/);
+    // Border cases include independently expected visibility and canonical storage.
+    const borders = JSON.parse(fs.readFileSync(path.join(root, 'indigo_api/tests/table_border_cases.json'), 'utf8'));
+    const borderResults = await page.evaluate(cases => cases.map(test => {
+      const plan = new Indigo.TableLayout(test.rows).borderPlan(test.default, test.edits);
+      const rows = test.rows.map(row => row.map(cell => ({...cell})));
+      rows.flat().forEach((cell, i) => { cell.class = plan.tokens[i].join(' '); });
+      return {plan, reparsed: new Indigo.TableLayout(rows).borderPlan(test.default)};
+    }), borders);
+    borders.forEach((test, i) => {
+      assert.deepEqual(borderResults[i].plan, test.expected, test.name);
+      assert.deepEqual(borderResults[i].reparsed, test.expected, test.name + ' round trip');
+    });
+    console.log('PASS: per-side borders, undo, row insert and shared Python/JS border fixtures');
     // One language-neutral corpus is consumed by Python and the actual JS planner.
     const cases = JSON.parse(fs.readFileSync(path.join(root, 'indigo_api/tests/table_layout_cases.json'), 'utf8')).cases;
     const results = await page.evaluate(cases => cases.map(test => {
@@ -594,6 +636,135 @@ async function run () {
       result.regressions = {preservationFailures, deletionOutcomes, modelRejection, modelAcceptance};
       fs.writeFileSync(process.env.FILL_IN_EDITOR_EVIDENCE, JSON.stringify(result, null, 2));
     }
+    // Native structural commands can choose a different boundary from the
+    // selection or compact the grid. Verify stored intent, not cloned classes.
+    async function openBorderTable (xml) {
+      await page.evaluate(xml => {
+        sourceXml = new DOMParser().parseFromString(xml, 'text/xml');
+        view.documentContent.document = sourceXml;
+        view.parent.htmlRenderer.renderXmlElement = (_, element) => fieldRenderer.transformToFragment(element, document);
+        const container = document.querySelector('la-akoma-ntoso');
+        container.replaceChildren(fieldRenderer.transformToFragment(sourceXml.documentElement, document));
+        view.makeTablesEditable(container);
+        view.editTable(container.querySelector('table'));
+      }, xml);
+      await page.waitForFunction(() => view.table && view.ckeditor.status === 'ready');
+    }
+
+    function tableXml (rows) {
+      return '<table xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" eId="t1" class="akn--no-border">' + rows + '</table>';
+    }
+
+    const rowspanTable = tableXml('<tr><td rowspan="2" class="akn--border-top"><p>A</p></td><td><p>B</p></td>' +
+      '<td class="akn--border-top"><p>C</p></td></tr><tr><td class="akn--border-left"><p>D</p></td><td><p>E</p></td></tr>');
+    const mergeTable = tableXml('<tr><td><p>A</p></td><td><p>B</p></td></tr>' +
+      '<tr><td class="akn--border-bottom"><p>C</p></td><td><p>D</p></td></tr>' +
+      '<tr><td class="akn--border-bottom"><p>E</p></td><td class="akn--border-bottom"><p>F</p></td></tr>');
+
+    function readBorderState () {
+      const layout = Indigo.TableLayout.fromTable(view.table);
+      return {
+        rows: layout.rows.length, columns: layout.geometry(true).columns,
+        edges: layout.borderPlan('none', [], true).overrides
+      };
+    }
+
+    const edgeList = (...keys) => keys.map(key => [key, true]);
+    const spanningBefore = {rows: 2, columns: 3, edges: edgeList('h:0:0', 'h:0:2', 'v:1:1')};
+    async function selectCellsAndMerge (endSelector, expected) {
+      const first = await page.$('.table-editor-active tr:first-of-type td:first-child');
+      const last = await page.$('.table-editor-active ' + endSelector);
+      await first.scrollIntoView();
+      const start = await first.boundingBox();
+      const end = await last.boundingBox();
+      await page.mouse.move(start.x + 5, start.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(end.x + 5, end.y + 5, {steps: 10});
+      await page.mouse.up();
+      const selected = await page.evaluate(() => view.getSelectedCells().map(cell => cell.textContent.trim()));
+      assert.deepEqual(selected.sort(), expected);
+      await page.evaluate(() => view.toggleMergeCells());
+    }
+
+    const structuralCases = [
+      {
+        name: 'column insertion beside a rowspan', source: rowspanTable, before: spanningBefore,
+        after: {rows: 2, columns: 4, edges: edgeList('h:0:1', 'h:0:3', 'v:2:1')},
+        edit: async () => page.evaluate(() => {
+          view.ckeditor.getSelection().selectElement(new CKEDITOR.dom.element(view.table.rows[1].cells[0]));
+          view.insertColumnLeft();
+        })
+      },
+      {
+        name: 'context menu row insertion', source: rowspanTable, before: spanningBefore,
+        after: {rows: 3, columns: 3, edges: edgeList('h:0:0', 'h:0:2', 'v:1:2')},
+        edit: async () => page.evaluate(() => {
+          view.ckeditor.getSelection().selectElement(new CKEDITOR.dom.element(view.table.rows[0].cells[0]));
+          // Execute the command registered by the real CKEditor context menu.
+          view.ckeditor.execCommand(view.ckeditor.getMenuItem('tablerow_insertBefore').command);
+        })
+      },
+      {
+        name: 'context menu single-cell insertion into a short row',
+        source: tableXml('<tr><td class="akn--border-top"><p>A</p></td><td><p>B</p></td></tr>' +
+          '<tr><td><p>C</p></td><td><p>D</p></td></tr>'),
+        before: {rows: 2, columns: 2, edges: edgeList('h:0:0')},
+        after: {rows: 2, columns: 3, edges: edgeList('h:0:1')},
+        edit: async () => page.evaluate(() => {
+          view.ckeditor.getSelection().selectElement(new CKEDITOR.dom.element(view.table.rows[0].cells[0]));
+          view.ckeditor.execCommand(view.ckeditor.getMenuItem('tablecell_insertBefore').command);
+        })
+      },
+      {
+        name: 'merging two full rows', source: mergeTable,
+        before: {rows: 3, columns: 2, edges: edgeList('h:2:0', 'h:3:0', 'h:3:1')},
+        after: {rows: 2, columns: 2, edges: edgeList('h:1:0', 'h:2:0', 'h:2:1')},
+        edit: () => selectCellsAndMerge('tr:nth-child(2) td:nth-child(2)', ['A', 'B', 'C', 'D'])
+      },
+      {
+        name: 'merging the only row with conflicting bottom borders',
+        source: tableXml('<tr><td class="akn--border-bottom"><p>A</p></td>' +
+          '<td class="akn--no-border-bottom"><p>B</p></td></tr>'),
+        before: {rows: 1, columns: 2, edges: [['h:1:0', true], ['h:1:1', false]]},
+        after: {rows: 1, columns: 2, edges: [['h:1:0', true], ['h:1:1', false]]},
+        edit: () => selectCellsAndMerge('tr:first-of-type td:nth-child(2)', ['A', 'B'])
+      },
+      {
+        name: 'merging the only column keeps the gap on the collapsed side',
+        source: tableXml('<tr><td class="akn--border-left"><p>A</p></td></tr>' +
+          '<tr><td class="akn--no-border-left"><p>B</p></td></tr>'),
+        before: {rows: 2, columns: 1, edges: [['v:0:0', true], ['v:0:1', false]]},
+        after: {rows: 1, columns: 1, edges: [['v:0:0', false]]},
+        edit: () => selectCellsAndMerge('tr:nth-child(2) td:first-child', ['A', 'B'])
+      }
+    ];
+    const captureReplace = await page.evaluateHandle(() => view.documentContent.replaceNode);
+    await page.evaluate(() => {
+      view.documentContent.replaceNode = function (old, nodes) {
+        if (nodes) indigoAkn.fixTables(nodes);
+        window.saved = nodes ? new XMLSerializer().serializeToString(nodes[0]) : 'DELETED';
+        return nodes ? nodes[0] : null;
+      };
+    });
+    for (const test of structuralCases) {
+      await openBorderTable(test.source);
+      assert.deepEqual(await page.evaluate(readBorderState), test.before, test.name + ' before');
+      await test.edit();
+      assert.deepEqual(await page.evaluate(readBorderState), test.after, test.name + ' after');
+      await page.evaluate(() => view.ckeditor.execCommand('undo'));
+      assert.deepEqual(await page.evaluate(readBorderState), test.before, test.name + ' undo');
+      await page.evaluate(() => view.ckeditor.execCommand('redo'));
+      assert.deepEqual(await page.evaluate(readBorderState), test.after, test.name + ' redo');
+      const xml = await page.evaluate(() => { view.saveChanges(); return saved; });
+      assert.doesNotMatch(xml, /render-cell-borders|border-(top|right|bottom|left)\s*:/);
+      await openBorderTable(xml);
+      assert.deepEqual(await page.evaluate(readBorderState), test.after, test.name + ' save and reopen');
+      await page.evaluate(() => view.discardChanges(true));
+    }
+    await page.evaluate(replaceNode => { view.documentContent.replaceNode = replaceNode; }, captureReplace);
+    await captureReplace.dispose();
+    console.log('PASS: structural border edits preserve intent through undo, redo, save and reopen');
+
     console.log('PASS: ordered tokens, empty-table save/cancel and undo/redo, real model rejection and correction/retry');
     console.log('PASS: independent lossless nested XML preservation; CKEditor 4.13 widgets, unchanged/edited save, cancel, delete/undo, duplication and safe failure paths');
     console.log('PASS: unclipped dropdowns and horizontal table scrolling, formatting, unchanged save/cancel, selection controls, ' + cases.length + ' shared layout cases, and real CKEditor save normalization with nested tables and metadata preservation');

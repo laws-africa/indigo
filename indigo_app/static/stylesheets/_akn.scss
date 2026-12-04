@@ -63,3 +63,13 @@ body.document-editor-view la-akoma-ntoso table.akn--no-border {
     border: 1px dashed #ddd;
   }
 }
+
+
+// Guides sit inside the cells so they cannot compete with real collapsed borders.
+body.document-editor-view la-akoma-ntoso table.akn--no-border[data-render-cell-borders] {
+  > tr > :is(td, th),
+  > :is(thead, tbody, tfoot) > tr > :is(td, th) {
+    outline: 1px dotted #ddd;
+    outline-offset: -2px;
+  }
+}

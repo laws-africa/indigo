@@ -182,6 +182,48 @@
           <span class="dropdown-item-text table-cell-size-mixed d-none text-muted">{% trans "Mixed" %}</span>
         </div>
       </div>
+      <div class="btn-group btn-group-sm ms-2">
+        <button type="button" class="btn btn-outline-secondary dropdown-toggle table-cell-border-toggle"
+                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" data-selected-cells>{% trans "Borders" %}</button>
+        <div class="dropdown-menu dropdown-menu-end p-3">
+          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
+            <span>{% trans "Top" %}</span>
+            <select class="form-select form-select-sm w-auto table-cell-border" data-side="top" data-selected-cells>
+              <option value="default">{% trans "Default" %}</option>
+              <option value="on">{% trans "On" %}</option>
+              <option value="off">{% trans "Off" %}</option>
+              <option value="mixed" disabled>{% trans "Mixed" %}</option>
+            </select>
+          </label>
+          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
+            <span>{% trans "Right" %}</span>
+            <select class="form-select form-select-sm w-auto table-cell-border" data-side="right" data-selected-cells>
+              <option value="default">{% trans "Default" %}</option>
+              <option value="on">{% trans "On" %}</option>
+              <option value="off">{% trans "Off" %}</option>
+              <option value="mixed" disabled>{% trans "Mixed" %}</option>
+            </select>
+          </label>
+          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
+            <span>{% trans "Bottom" %}</span>
+            <select class="form-select form-select-sm w-auto table-cell-border" data-side="bottom" data-selected-cells>
+              <option value="default">{% trans "Default" %}</option>
+              <option value="on">{% trans "On" %}</option>
+              <option value="off">{% trans "Off" %}</option>
+              <option value="mixed" disabled>{% trans "Mixed" %}</option>
+            </select>
+          </label>
+          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
+            <span>{% trans "Left" %}</span>
+            <select class="form-select form-select-sm w-auto table-cell-border" data-side="left" data-selected-cells>
+              <option value="default">{% trans "Default" %}</option>
+              <option value="on">{% trans "On" %}</option>
+              <option value="off">{% trans "Off" %}</option>
+              <option value="mixed" disabled>{% trans "Mixed" %}</option>
+            </select>
+          </label>
+        </div>
+      </div>
     </div>
   </div>
 

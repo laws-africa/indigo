@@ -1,4 +1,5 @@
 from collections import defaultdict
+from copy import deepcopy
 
 import datetime
 import logging
@@ -181,6 +182,7 @@ class PDFExporter(HTMLExporter, LocaleBasedMatcher):
         self.make_eids_unique(document.doc)
         # fix tables to have the right number of columns and rows; else FOP complains
         self.resize_tables(document.doc)
+        TableLayout.prepare_borders(document.doc.root)
         # any final adjustments to the XML
         xml = self.final_tweaks(document.doc)
         # write the XML to file
@@ -953,6 +955,9 @@ class XSLTRenderer(object):
         """ Render an XML Tree or Element object into an HTML string.
         """
         params = {k: ET.XSLT.strparam(v) for k, v in self.xslt_params.items()}
+        if TableLayout.has_cell_borders(node):
+            node = deepcopy(node)
+            TableLayout.prepare_borders(node)
         return ET.tostring(self.xslt(node, **params), encoding='unicode')
 
     def render_xml(self, xml):

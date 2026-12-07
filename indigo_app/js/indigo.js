@@ -1,6 +1,6 @@
 import { components, vueComponents } from './components';
-import * as bluebellMonaco from '@lawsafrica/bluebell-monaco';
 import './bluebell';
+import { IndigoBluebellGrammarModel } from './bluebell_paste';
 import '@lawsafrica/law-widgets/dist/components/la-akoma-ntoso';
 import '@lawsafrica/law-widgets/dist/components/la-gutter';
 import '@lawsafrica/law-widgets/dist/components/la-gutter-item';
@@ -39,7 +39,7 @@ Indigo.Linting = {
 // bluebell grammar
 Indigo.grammars = {
   registry: {
-    bluebell: bluebellMonaco.BluebellGrammarModel
+    bluebell: IndigoBluebellGrammarModel
   }
 };
 

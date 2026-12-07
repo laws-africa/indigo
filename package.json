@@ -15,7 +15,7 @@
     "@lawsafrica/bluebell-monaco": "^5.1.0",
     "@lawsafrica/bluebell-wasm": "^5.1.0",
     "@lawsafrica/indigo-akn": "^5.9.1",
-    "@lawsafrica/law-widgets": "^2.4.0",
+    "@lawsafrica/law-widgets": "^2.5.0",
     "bootstrap-select": "^1.13.18",
     "bower": "^1.8.8",
     "canopy": "^0.4.1",
@@ -57,7 +57,8 @@
     "test": "python manage.py test",
     "lint": "npx eslint indigo_app/static/javascript/indigo/",
     "extract-translations": "i18next",
-    "test:table-editor": "node tests/browser/table-editor.cjs"
+    "test:table-editor": "node tests/browser/table-editor.cjs",
+    "test:bluebell-paste": "node tests/browser/bluebell-paste.cjs"
   },
   "repository": {
     "type": "git",

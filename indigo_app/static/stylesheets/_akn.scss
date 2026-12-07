@@ -49,27 +49,33 @@ la-akoma-ntoso {
   word-break: break-word;
 }
 
-// Show borderless tables as an editing guide without changing published output.
-body.document-editor-view la-akoma-ntoso table.akn--no-border {
-  &,
-  > tr > th,
-  > tr > td,
-  > thead > tr > th,
-  > thead > tr > td,
-  > tbody > tr > th,
-  > tbody > tr > td,
-  > tfoot > tr > th,
-  > tfoot > tr > td {
-    border: 1px dashed #ddd;
-  }
+// Paint one dotted guide per missing grid edge in the document editor.
+body.document-editor-view .akn--table-container:has(> indigo-table-border-guides) {
+  position: relative;
 }
 
+indigo-table-border-guides {
+  display: none;
+}
 
-// Guides sit inside the cells so they cannot compete with real collapsed borders.
-body.document-editor-view la-akoma-ntoso table.akn--no-border[data-render-cell-borders] {
-  > tr > :is(td, th),
-  > :is(thead, tbody, tfoot) > tr > :is(td, th) {
-    outline: 1px dotted #ddd;
-    outline-offset: -2px;
+body.document-editor-view indigo-table-border-guides {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+
+  svg {
+    position: absolute;
+    overflow: visible;
+    fill: none;
+    stroke: #aaa;
+    stroke-width: 1px;
+    stroke-dasharray: 0 3;
+    stroke-linecap: round;
+
+    &[hidden] {
+      display: none;
+    }
   }
 }

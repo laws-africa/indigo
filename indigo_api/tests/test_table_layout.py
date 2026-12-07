@@ -41,11 +41,15 @@ class TableLayoutTest(SimpleTestCase):
         inner = rendered.xpath('//table[@id="inner"]')[0]
         cell = outer.xpath('./tr/td')[0]
         self.assertEqual(etree.tostring(xml), before)
-        self.assertEqual(outer.get('data-render-cell-borders'), '')
-        self.assertIn('border-top:1px solid', cell.get('style'))
-        self.assertIn('width:50%', cell.get('style'))
-        self.assertNotIn('data-render-cell-borders', inner.attrib)
-        self.assertIsNone(inner.xpath('./tr/td')[0].get('style'))
+        self.assertIn('akn-render-cell-borders', outer.get('class').split())
+        self.assertIsNone(outer.get('style'))
+        self.assertEqual(set(cell.get('class').split()), {
+            'akn-td', 'custom', 'akn--border-top', 'akn-render-border-top-solid',
+        })
+        self.assertEqual(cell.get('style'), 'width:50%')
+        self.assertNotIn('akn-render-cell-borders', inner.get('class').split())
+        self.assertEqual(inner.xpath('./tr/td')[0].get('class'), 'akn-td')
+        self.assertFalse(outer.xpath('.//@data-render-border-top | .//@data-render-cell-borders'))
 
     def test_shared_layout_cases(self):
         cases = json.loads(Path(__file__).with_name('table_layout_cases.json').read_text())['cases']

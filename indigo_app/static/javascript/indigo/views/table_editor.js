@@ -19,7 +19,7 @@
       'click .table-merge-cells': 'toggleMergeCells',
       'click .table-toggle-heading': 'toggleHeading',
       'change .table-toggle-border': 'toggleBorder',
-      'change .table-cell-border': 'changeCellBorder',
+      'click .table-cell-border': 'changeCellBorder',
       'click .table-text-left': 'alignTextLeft',
       'click .table-text-center': 'alignTextCenter',
       'click .table-text-right': 'alignTextRight',
@@ -90,7 +90,15 @@
         }
         // Bind CKEditor to the table-only div inside the scrolling wrapper.
         editable.append(table);
+        if (table.classList.contains('akn--no-border')) this.addBorderGuides(editable);
       }
+    },
+
+    addBorderGuides: function(editable) {
+      if (editable.previousElementSibling?.localName === 'indigo-table-border-guides') return;
+      const guides = document.createElement('indigo-table-border-guides');
+      guides.setAttribute('aria-hidden', 'true');
+      editable.before(guides);
     },
 
     /**
@@ -258,6 +266,7 @@
 
         this.editable = table.parentElement;
         this.editable.contentEditable = 'true';
+        this.addBorderGuides(this.editable);
 
         CKEDITOR.on('instanceReady', function(evt) {
           evt.removeListener();
@@ -274,6 +283,7 @@
           }
           self.trackTableStructureCommands(evt.editor);
           self.manageTableWidth(self.table);
+          Indigo.TableLayout.paintTableBorders(self.editable);
           self.updateToolbar();
         });
 
@@ -432,18 +442,6 @@
       var mixedLabel = toolbar.querySelector('.table-cell-size-mixed');
       mixedLabel.classList.toggle('d-none', !mixed);
       if (mixed) toolbar.querySelector('.table-cell-size-label').textContent = mixedLabel.textContent;
-      const borderControls = toolbar.querySelectorAll('.table-cell-border');
-      if (borderControls.length) {
-        const layout = Indigo.TableLayout;
-        const cells = layout.elements(this.table).flat();
-        const plan = layout.hasBorderTokens(cells) ? layout.fromTable(this.table).borderPlan('grid', [], true) : null;
-        const indices = selected.map(cell => cells.indexOf(cell)).filter(i => i >= 0);
-        borderControls.forEach(control => {
-          const side = layout.borderSides.indexOf(control.dataset.side);
-          const values = new Set(indices.map(i => plan?.states[i][side]));
-          control.value = values.size > 1 ? 'mixed' : [...values][0] || 'default';
-        });
-      }
       toolbar.querySelector('.table-remove-padding').checked = this.table.classList.contains('akn--no-padding');
       toolbar.querySelectorAll('[data-selected-cells]').forEach(function(control) { control.disabled = selected.length === 0; });
     },
@@ -477,11 +475,10 @@
       const layout = Indigo.TableLayout;
       const cells = layout.elements(this.table).flat();
       const indices = this.getSelectedCells().map(cell => cells.indexOf(cell)).filter(i => i >= 0);
-      if (indices.length && value !== 'mixed') {
-        this.editFormatting(function() {
-          layout.paintBorders(this.table, [[indices, dataset.side, value]]);
-        });
-      }
+      if (!indices.length) return;
+      const plan = layout.fromTable(this.table)
+        .selectionBorderPlan(layout.defaultBorder(this.table, cells), indices, dataset.side, value);
+      if (plan) this.editFormatting(() => layout.writeBorderTokens(cells, plan.tokens));
     },
 
     changePadding: function(e) {

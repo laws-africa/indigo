@@ -1,7 +1,8 @@
 /* Real CKEditor + HTML-to-AKN integration. Run with:
  * CHROME_BIN=/path/to/chrome INDIGO_AKN_SOURCE=/path/to/indigo-akn npm run test:table-editor
  * Requires the Sass CLI, as used by the application asset build.
- * Without INDIGO_AKN_SOURCE, use the installed dependency.
+ * Set LAW_WIDGETS_CSS to test a local build of the akoma-ntoso component CSS.
+ * Dependencies default to their installed versions.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,20 +26,25 @@ async function run () {
     resolve: {fallback: {fs: false, crypto: false}}
   }, (err, stats) => err || stats.hasErrors() ? reject(err || stats.toString()) : resolve()));
   const templates = path.join(root, 'indigo_app/templates/indigo_api/document');
-  function english (s) { return s.replace(/{% trans (["'])(.*?)\1 %}/g, '$2'); }
+  function english (s) {
+    return s.replace(/{% trans (["'])(.*?)\1 %}/g, '$2')
+      .replace(/{% static '([^']+)' %}/g, '/static/$1');
+  }
   let toolbar = fs.readFileSync(path.join(templates, '_toolbar.html'), 'utf8').split('<div class="table-editor-wrapper')[1].split('<!-- end table editor wrapper -->')[0];
   toolbar = '<div class="table-editor-wrapper' + toolbar;
   toolbar = english(toolbar.replace(/{% include 'indigo_api\/document\/_table_size_options.html' %}/g, fs.readFileSync(path.join(templates, '_table_size_options.html'), 'utf8')));
-  const scripts = ['bower_components/jquery/dist/jquery.js', 'bower_components/underscore/underscore.js', 'bower_components/backbone/backbone.js', 'ckeditor/ckeditor.js', 'javascript/indigo/models.js', 'javascript/indigo/table_layout.js', 'javascript/indigo/fill_in_preserver.js', 'javascript/indigo/views/table_editor.js'];
+  const scripts = ['bower_components/jquery/dist/jquery.js', 'bower_components/underscore/underscore.js', 'bower_components/backbone/backbone.js', 'ckeditor/ckeditor.js', 'javascript/indigo/models.js', 'javascript/indigo/table_layout.js', 'javascript/indigo/table_border_guides.js', 'javascript/indigo/fill_in_preserver.js', 'javascript/indigo/views/table_editor.js'];
   const html = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/static/stylesheets/app.css"></head><body class="document-editor-view">${toolbar}<div class="document-primary-pane-content-pane"><la-akoma-ntoso></la-akoma-ntoso></div>${scripts.map(s => `<script src="/static/${s}"></script>`).join('')}<script src="/bootstrap.js"></script><script src="/converter.js"></script></body></html>`;
   const appCss = execFileSync('sass', ['--no-source-map', '--load-path', path.join(root, 'indigo_app/static'),
     '--load-path', path.join(root, 'node_modules'), path.join(root, 'indigo_app/static/stylesheets/app.scss')], {encoding: 'utf8'});
-  const widgetCss = fs.readFileSync(require.resolve('@lawsafrica/law-widgets/dist/collection/components/akoma-ntoso/akoma-ntoso.css'), 'utf8');
+  const widgetCss = fs.readFileSync(process.env.LAW_WIDGETS_CSS ||
+    require.resolve('@lawsafrica/law-widgets/dist/collection/components/akoma-ntoso/akoma-ntoso.css'), 'utf8');
   const server = http.createServer((req, res) => {
     if (req.url === '/') { res.end(html); return; }
     if (req.url === '/static/stylesheets/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(widgetCss + '\n' + appCss); return; }
     const name = req.url === '/html_akn.xsl' ? path.join(root, 'indigo_api/static/xsl/html_akn.xsl') : req.url === '/bootstrap.js' ? require.resolve('bootstrap/dist/js/bootstrap.bundle.min.js') : req.url === '/converter.js' ? path.join(temp, 'converter.js') : path.join(root, 'indigo_app', req.url.split('?')[0]);
-    fs.readFile(name, (err, data) => { res.statusCode = err ? 404 : 200; res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript' : 'text/css'); res.end(err ? '' : data); });
+    const contentType = {'.js': 'application/javascript', '.svg': 'image/svg+xml'}[path.extname(name)] || 'text/css';
+    fs.readFile(name, (err, data) => { res.statusCode = err ? 404 : 200; res.setHeader('Content-Type', contentType); res.end(err ? '' : data); });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
@@ -60,6 +66,12 @@ async function run () {
       await page.click('.table-cell-size-toggle');
       await page.click(`.table-format-action[value="${value}"]`);
       assert.equal(await page.$eval('.table-cell-size-toggle', el => el.getAttribute('aria-expanded')), 'false');
+    }
+    async function useBorderCommand (selector) {
+      await page.click('.table-cell-border-toggle');
+      assert.equal(await page.$eval('.table-cell-border-toggle', el => el.getAttribute('aria-expanded')), 'true');
+      await page.click('.table-cell-border' + selector);
+      assert.equal(await page.$eval('.table-cell-border-toggle', el => el.getAttribute('aria-expanded')), 'false');
     }
     await page.evaluate(() => {
       window.$t = s => s;
@@ -156,17 +168,23 @@ async function run () {
     assert.equal(await page.evaluate(() => view.table.querySelector('.akn--no-border') === null), true);
     await page.click('.table-toggle-border');
     assert.equal(await page.evaluate(() => view.table.classList.contains('akn--no-border')), true);
+    await page.waitForFunction(() => view.editable.previousElementSibling.querySelector('svg:not([hidden]) path')?.getAttribute('d'));
     const borderStyles = await page.evaluate(() => {
       const nodes = [view.table, ...view.table.querySelectorAll('th, td')];
       const read = () => nodes.map(el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderTopStyle]; });
+      const guides = view.editable.previousElementSibling;
+      const guideStyle = getComputedStyle(guides.querySelector('path')).strokeDasharray;
       const editing = read();
       document.body.classList.remove('document-editor-view');
       const published = read();
+      const guideDisplayOutsideEditor = getComputedStyle(guides).display;
       document.body.classList.add('document-editor-view');
-      return {editing, published};
+      return {editing, published, guideStyle, guideDisplayOutsideEditor};
     });
-    assert.ok(borderStyles.editing.every(border => border[0] === '1px' && border[1] === 'dashed'));
-    assert.ok(borderStyles.published.every(border => border[0] === '0px'));
+    assert.deepEqual(borderStyles.editing, borderStyles.published);
+    assert.ok(borderStyles.editing.every(border => border[0] === '0px'));
+    assert.equal(borderStyles.guideStyle, '0px, 3px');
+    assert.equal(borderStyles.guideDisplayOutsideEditor, 'none');
 
     assert.equal(await page.evaluate(() => view.table.querySelector('.akn--no-border') === null), true);
     await page.click('.table-toggle-border');
@@ -221,18 +239,32 @@ async function run () {
     await page.click('.table-toggle-border');
     assert.equal(await page.evaluate(() => view.table.classList.contains('akn--no-border')), true);
     // Use the real selected-cell control on a borderless table.
-    const top = '.table-cell-border[data-side="top"]';
     await page.evaluate(() => {
       const cell = view.table.querySelector('td');
       view.ckeditor.getSelection().selectElement(new CKEDITOR.dom.element(cell));
       view.updateToolbar();
     });
-    await page.click('.table-cell-border-toggle');
-    assert.equal(await page.$eval('.table-cell-border-toggle', el => el.getAttribute('aria-expanded')), 'true');
-    await page.select(top, 'on');
-    await page.click('.table-cell-border-toggle');
-    assert.equal(await page.evaluate(() => getComputedStyle(view.table.rows[0].cells[0]).borderTopStyle), 'solid');
-    assert.equal(await page.evaluate(() => getComputedStyle(view.table.rows[0].cells[0]).borderBottomStyle), 'none');
+    await useBorderCommand('[data-side="top"]');
+    assert.deepEqual(await page.evaluate(() => {
+      const cell = view.table.rows[0].cells[0];
+      const style = getComputedStyle(cell);
+      const guides = view.editable.previousElementSibling;
+      return {
+        resolved: cell.classList.contains('akn-render-border-top-solid'),
+        top: style.borderTopStyle, bottom: style.borderBottomStyle,
+        width: style.borderTopWidth, colour: style.borderTopColor,
+        inline: cell.style.borderTop, outline: style.outlineStyle,
+        hasGuides: !!guides.querySelector('svg:not([hidden]) path')?.getAttribute('d'),
+        guideIsEditable: view.editable.contains(guides)
+      };
+    }), {resolved: true, top: 'solid', bottom: 'none', width: '1px',
+      colour: 'rgb(221, 221, 221)', inline: '', outline: 'none', hasGuides: true, guideIsEditable: false});
+    assert.equal(await page.evaluate(() => {
+      view.aknElement.style.setProperty('--akn-table-border-colour', 'black');
+      const colour = getComputedStyle(view.table.rows[0].cells[0]).borderTopColor;
+      view.aknElement.style.removeProperty('--akn-table-border-colour');
+      return colour;
+    }), 'rgb(0, 0, 0)');
     await page.evaluate(() => view.ckeditor.execCommand('undo'));
     await page.waitForFunction(() => !view.table.querySelector('.akn--border-top'));
     await page.evaluate(() => view.ckeditor.execCommand('redo'));
@@ -255,7 +287,7 @@ async function run () {
     assert.equal(await page.evaluate(() => view.ckeditor.filter.check('table[fontsize]')), false);
     saved = await page.evaluate(() => { view.saveChanges(); return window.saved; });
     assert.match(saved, /akn--border-top/);
-    assert.doesNotMatch(saved, /render-cell-borders|border-top\s*:/);
+    assert.doesNotMatch(saved, /akn-render-(cell-borders|border-)|border-top\s*:/);
     assert.doesNotMatch(saved, /fontsize=/);
     assert.match(saved, /class="[^"]*akn--no-border[^"]*"/);
     // Border cases include independently expected visibility and canonical storage.
@@ -636,25 +668,96 @@ async function run () {
       result.regressions = {preservationFailures, deletionOutcomes, modelRejection, modelAcceptance};
       fs.writeFileSync(process.env.FILL_IN_EDITOR_EVIDENCE, JSON.stringify(result, null, 2));
     }
-    // Native structural commands can choose a different boundary from the
-    // selection or compact the grid. Verify stored intent, not cloned classes.
-    async function openBorderTable (xml) {
-      await page.evaluate(xml => {
+    async function openBorderTable (xml, edit = true) {
+      await page.evaluate(({xml, edit}) => {
         sourceXml = new DOMParser().parseFromString(xml, 'text/xml');
         view.documentContent.document = sourceXml;
         view.parent.htmlRenderer.renderXmlElement = (_, element) => fieldRenderer.transformToFragment(element, document);
         const container = document.querySelector('la-akoma-ntoso');
         container.replaceChildren(fieldRenderer.transformToFragment(sourceXml.documentElement, document));
         view.makeTablesEditable(container);
-        view.editTable(container.querySelector('table'));
-      }, xml);
-      await page.waitForFunction(() => view.table && view.ckeditor.status === 'ready');
+        if (edit) view.editTable(container.querySelector('table'));
+      }, {xml, edit});
+      if (edit) await page.waitForFunction(() => view.table && view.ckeditor.status === 'ready');
     }
 
     function tableXml (rows) {
       return '<table xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0" eId="t1" class="akn--no-border">' + rows + '</table>';
     }
 
+    await openBorderTable(tableXml('<tr><td colspan="2"><p>Spanning cell</p></td></tr>' +
+      '<tr><td class="akn--no-border-top"><p>Gap</p></td><td class="akn--border-top"><p>Border</p></td></tr>'));
+    await page.waitForFunction(() => view.editable.previousElementSibling.querySelector('svg:not([hidden]) path')?.getAttribute('d'));
+    assert.deepEqual(await page.evaluate(() => {
+      const [merged, gap, border] = view.table.querySelectorAll('td');
+      const origin = view.table.getBoundingClientRect();
+      const gapRect = gap.getBoundingClientRect();
+      const borderRect = border.getBoundingClientRect();
+      const boundary = gapRect.top - origin.top;
+      const segments = view.editable.previousElementSibling.querySelector('path').getAttribute('d').split(' ');
+      return {
+        mergedBottom: getComputedStyle(merged).borderBottomStyle,
+        gapTop: getComputedStyle(gap).borderTopStyle,
+        borderTop: getComputedStyle(border).borderTopStyle,
+        hasInlineBorders: [merged, gap, border].some(cell => /\bborder/.test(cell.getAttribute('style') || '')),
+        guideAtGap: segments.filter(segment => segment === `M${gapRect.left - origin.left},${boundary}H${gapRect.right - origin.left}`).length,
+        guideAtBorder: segments.filter(segment => segment === `M${borderRect.left - origin.left},${boundary}H${borderRect.right - origin.left}`).length
+      };
+    }), {mergedBottom: 'solid', gapTop: 'hidden', borderTop: 'none', hasInlineBorders: false, guideAtGap: 1, guideAtBorder: 0});
+    await page.evaluate(() => view.discardChanges(true));
+
+    const nestedGuideTable = tableXml('<tr><td><p>Outer</p><table eId="nested-guide" class="akn--no-border">' +
+      '<tr><td><p>Inner</p></td><td class="akn--border-top"><p>Inner with border</p></td></tr></table></td></tr>');
+    function countTableGuides (id) {
+      const table = document.getElementById(id);
+      const {left, top, width, height} = table.getBoundingClientRect();
+      const overlay = table.closest('.table-container').previousElementSibling;
+      return Array.from(overlay.querySelectorAll('svg:not([hidden])')).filter(svg => {
+        const bounds = svg.getBoundingClientRect();
+        return Math.abs(bounds.left - left) < 1 && Math.abs(bounds.top - top) < 1 &&
+          Math.abs(bounds.width - width) < 1 && Math.abs(bounds.height - height) < 1 &&
+          svg.querySelector('path')?.getAttribute('d');
+      }).length;
+    }
+    await openBorderTable(nestedGuideTable, false);
+    assert.equal(await page.evaluate(countTableGuides, 'nested-guide'), 1, 'nested preview has its own guide');
+    await page.evaluate(() => view.editTable(document.getElementById('t1')));
+    await page.waitForFunction(() => view.table && view.ckeditor.status === 'ready');
+    assert.equal(await page.evaluate(countTableGuides, 'nested-guide'), 1, 'outer edit keeps the nested guide');
+    assert.equal(await page.evaluate(countTableGuides, 't1'), 1, 'outer and inner guides have separate bounds');
+    assert.doesNotMatch(await page.evaluate(() => view.ckeditor.getData()), /indigo-table-border-guides|<svg/);
+    await page.evaluate(() => view.discardChanges(true));
+    assert.equal(await page.evaluate(countTableGuides, 'nested-guide'), 1, 'cancel restores one nested guide');
+    await openBorderTable(nestedGuideTable);
+    const nestedGuideSaved = await page.evaluate(() => { view.saveChanges(); return window.saved; });
+    assert.match(nestedGuideSaved, /<table[^>]*eId="nested-guide"/);
+    assert.match(nestedGuideSaved, /akn--border-top/);
+    assert.doesNotMatch(nestedGuideSaved, /indigo-table-border-guides|<svg|akn-render-border/);
+    await openBorderTable(nestedGuideSaved, false);
+    assert.equal(await page.evaluate(countTableGuides, 'nested-guide'), 1, 'reopening the saved table restores the guide');
+
+    await openBorderTable(tableXml('<tr><td class="akn--border-right"><p>Right cell</p></td>' +
+      '<td><p>Left cell</p></td></tr>'));
+    await page.evaluate(() => { view.editable.dir = 'rtl'; });
+    assert.deepEqual(await page.evaluate(() => {
+      const [right, left] = view.table.rows[0].cells;
+      const {top, bottom, left: shared, right: outer} = right.getBoundingClientRect();
+      const origin = view.table.getBoundingClientRect();
+      const segments = view.editable.previousElementSibling.querySelector('path').getAttribute('d').split(' ');
+      const guidesAt = x => segments.filter(segment =>
+        segment === `M${x - origin.left},${top - origin.top}V${bottom - origin.top}`).length;
+      return {
+        rtl: right.getBoundingClientRect().left === left.getBoundingClientRect().right,
+        solidRight: getComputedStyle(right).borderRightStyle,
+        guidesAtSolid: guidesAt(outer),
+        guidesAtShared: guidesAt(shared)
+      };
+    }), {rtl: true, solidRight: 'solid', guidesAtSolid: 0, guidesAtShared: 1});
+    await page.evaluate(() => view.discardChanges(true));
+    console.log('PASS: nested table guides survive editing and save, and RTL guides leave the solid edge clear');
+
+    // Native structural commands can choose a different boundary from the
+    // selection or compact the grid. Verify stored intent, not cloned classes.
     const rowspanTable = tableXml('<tr><td rowspan="2" class="akn--border-top"><p>A</p></td><td><p>B</p></td>' +
       '<td class="akn--border-top"><p>C</p></td></tr><tr><td class="akn--border-left"><p>D</p></td><td><p>E</p></td></tr>');
     const mergeTable = tableXml('<tr><td><p>A</p></td><td><p>B</p></td></tr>' +
@@ -671,7 +774,7 @@ async function run () {
 
     const edgeList = (...keys) => keys.map(key => [key, true]);
     const spanningBefore = {rows: 2, columns: 3, edges: edgeList('h:0:0', 'h:0:2', 'v:1:1')};
-    async function selectCellsAndMerge (endSelector, expected) {
+    async function dragSelectCells (endSelector, expected) {
       const first = await page.$('.table-editor-active tr:first-of-type td:first-child');
       const last = await page.$('.table-editor-active ' + endSelector);
       await first.scrollIntoView();
@@ -683,8 +786,35 @@ async function run () {
       await page.mouse.up();
       const selected = await page.evaluate(() => view.getSelectedCells().map(cell => cell.textContent.trim()));
       assert.deepEqual(selected.sort(), expected);
+    }
+    async function selectCellsAndMerge (endSelector, expected) {
+      await dragSelectCells(endSelector, expected);
       await page.evaluate(() => view.toggleMergeCells());
     }
+
+    const selectionTable = tableXml('<tr><td><p>A</p></td><td><p>B</p></td></tr>' +
+      '<tr><td><p>C</p></td><td><p>D</p></td></tr>');
+    await openBorderTable(selectionTable);
+    const selectionEdges = edgeList('h:0:0', 'h:0:1', 'h:1:0', 'h:1:1', 'v:0:0', 'v:1:0', 'v:2:0');
+    const selectFirstRow = () => dragSelectCells('tr:first-of-type td:nth-child(2)', ['A', 'B']);
+    await selectFirstRow();
+    await useBorderCommand('[data-side="right"]');
+    assert.deepEqual((await page.evaluate(readBorderState)).edges, edgeList('v:2:0'));
+    await selectFirstRow();
+    await useBorderCommand('[value="on"]:not([data-side])');
+    assert.deepEqual((await page.evaluate(readBorderState)).edges, selectionEdges);
+    await selectFirstRow();
+    await useBorderCommand('[value="off"]');
+    const hiddenEdges = selectionEdges.map(([edge]) => [edge, false]);
+    assert.deepEqual((await page.evaluate(readBorderState)).edges, hiddenEdges);
+    await page.evaluate(() => view.ckeditor.execCommand('undo'));
+    assert.deepEqual((await page.evaluate(readBorderState)).edges, selectionEdges);
+    await page.evaluate(() => view.ckeditor.execCommand('redo'));
+    assert.deepEqual((await page.evaluate(readBorderState)).edges, hiddenEdges);
+    await selectFirstRow();
+    await useBorderCommand('[value="default"]');
+    assert.deepEqual((await page.evaluate(readBorderState)).edges, []);
+    await page.evaluate(() => view.discardChanges(true));
 
     const structuralCases = [
       {
@@ -749,6 +879,8 @@ async function run () {
     for (const test of structuralCases) {
       await openBorderTable(test.source);
       assert.deepEqual(await page.evaluate(readBorderState), test.before, test.name + ' before');
+      assert.equal(await page.evaluate(() => view.table.classList.contains('akn-render-cell-borders')), true,
+        test.name + ' paints the authored borders when opening the editor');
       await test.edit();
       assert.deepEqual(await page.evaluate(readBorderState), test.after, test.name + ' after');
       await page.evaluate(() => view.ckeditor.execCommand('undo'));
@@ -756,7 +888,7 @@ async function run () {
       await page.evaluate(() => view.ckeditor.execCommand('redo'));
       assert.deepEqual(await page.evaluate(readBorderState), test.after, test.name + ' redo');
       const xml = await page.evaluate(() => { view.saveChanges(); return saved; });
-      assert.doesNotMatch(xml, /render-cell-borders|border-(top|right|bottom|left)\s*:/);
+      assert.doesNotMatch(xml, /akn-render-(cell-borders|border-)|border-(top|right|bottom|left)\s*:/);
       await openBorderTable(xml);
       assert.deepEqual(await page.evaluate(readBorderState), test.after, test.name + ' save and reopen');
       await page.evaluate(() => view.discardChanges(true));

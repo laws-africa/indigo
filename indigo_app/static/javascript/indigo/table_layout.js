@@ -179,6 +179,8 @@
     }
     static borderSides = ['top', 'right', 'bottom', 'left'];
     static borderToken = /^akn--(no-)?border-(top|right|bottom|left)(?:-([0-9]{1,5})-([0-9]{1,5}))?$/;
+    static renderBorderTable = 'akn-render-cell-borders';
+    static renderBorderToken = /^akn-render-border-(top|right|bottom|left)-(solid|hidden)$/;
 
     borderGrid(allowGaps = false) {
       const layout = this.geometry(allowGaps);
@@ -207,13 +209,44 @@
 
     /**
      * Read border classes as shared edge overrides and apply any supplied edits.
-     * The toolbar reads the side states. Preview painting uses the whole-side
-     * styles, and an explicit edit also writes the new border tokens.
+     * Preview painting uses the whole-side styles from the resulting plan.
      */
     borderPlan(defaultBorder = 'grid', edits = [], allowGaps = false) {
       const grid = this.borderGrid(allowGaps);
       if (!grid) return null;
-      const {layout, sides, owners} = grid;
+      const overrides = this.readBorderOverrides(grid);
+      for (const [indices, side, state] of edits) {
+        for (const index of indices) {
+          for (const edge of grid.sides[index * 4 + TableLayout.borderSides.indexOf(side)]) {
+            if (state === 'default') overrides.delete(edge);
+            else overrides.set(edge, state === 'on');
+          }
+        }
+      }
+      return this.resolveBorders(grid, overrides, defaultBorder);
+    }
+
+    /**
+     * Apply a toolbar command to the selection. A side command draws only
+     * the selection's exposed edges in that direction, including partial
+     * edges alongside merged cells. An all-sides command includes inner edges.
+     */
+    selectionBorderPlan(defaultBorder, indices, side, state) {
+      const grid = this.borderGrid(true);
+      if (!grid) return null;
+      const overrides = this.readBorderOverrides(grid);
+      const selected = new Set(indices);
+      const direction = TableLayout.borderSides.indexOf(side);
+      for (const [edge, adjacent] of grid.owners) {
+        const facing = adjacent.filter(id => selected.has(Math.floor(id / 4)));
+        if (!facing.length || (side && (facing.length !== 1 || facing[0] % 4 !== direction))) continue;
+        if (state === 'default') overrides.delete(edge);
+        else overrides.set(edge, state === 'on');
+      }
+      return this.resolveBorders(grid, overrides, defaultBorder);
+    }
+
+    readBorderOverrides({layout, sides}) {
       const overrides = new Map();
       layout.cells.forEach((cell, i) => {
         const classes = (this.rows[cell.row][cell.index].class || '').split(/\s+/);
@@ -232,15 +265,7 @@
           }
         }
       });
-      for (const [indices, side, state] of edits) {
-        for (const index of indices) {
-          for (const edge of sides[index * 4 + TableLayout.borderSides.indexOf(side)]) {
-            if (state === 'default') overrides.delete(edge);
-            else overrides.set(edge, state === 'on');
-          }
-        }
-      }
-      return this.resolveBorders(grid, overrides, defaultBorder);
+      return overrides;
     }
 
     resolveBorders({layout, sides, owners}, overrides, defaultBorder) {
@@ -322,17 +347,12 @@
       return table.classList.contains('akn--no-inner-borders') ? 'outer' : 'grid';
     }
 
-    /** Remove generated border styles before repainting or converting saved HTML to AKN. */
+    /** Remove generated border classes before repainting or converting saved HTML to AKN. */
     static clearBorderPaint(table) {
-      const rendered = [table, ...TableLayout.elements(table).flat(), ...Array.from(table.children).flatMap(
-        el => ['thead', 'tbody', 'tfoot', 'colgroup'].includes(el.localName) ? [el, ...el.children] : [el]
-      )];
-      for (const el of rendered) {
-        if (!el.hasAttribute('data-render-cell-borders')) continue;
-        el.removeAttribute('data-render-cell-borders');
-        for (const side of TableLayout.borderSides) el.style.removeProperty('border-' + side);
-        if (el === table) el.style.removeProperty('border-collapse');
-        if (!el.getAttribute('style')) el.removeAttribute('style');
+      table.classList.remove(TableLayout.renderBorderTable);
+      for (const cell of TableLayout.elements(table).flat()) {
+        const classes = Array.from(cell.classList).filter(token => TableLayout.renderBorderToken.test(token));
+        cell.classList.remove(...classes);
       }
     }
 
@@ -343,37 +363,22 @@
 
     /**
      * Refresh one table after a formatting change, structure command or undo/redo.
-     * Apply the plan as temporary styles and update authored classes for explicit edits.
+     * Apply the plan as temporary Law Widgets classes.
      */
-    static paintBorders(table, edits = []) {
+    static paintBorders(table) {
       const cells = TableLayout.elements(table).flat();
       const active = TableLayout.hasBorderTokens(cells);
-      if (table.hasAttribute('data-render-cell-borders')) TableLayout.clearBorderPaint(table);
-      if (!active && !edits.length) return null;
+      TableLayout.clearBorderPaint(table);
+      if (!active) return null;
       // Native cell insertion may leave a short row until save pads the grid.
       // The preview draws existing sides without creating placeholder cells.
-      const plan = TableLayout.fromTable(table).borderPlan(TableLayout.defaultBorder(table, cells), edits, true);
-      if (!plan) return null;
-      if (edits.length) TableLayout.writeBorderTokens(cells, plan.tokens);
-      if (!plan.active) return plan;
-      const neutralise = el => {
-        el.setAttribute('data-render-cell-borders', '');
-        for (const side of TableLayout.borderSides) el.style.setProperty('border-' + side, 'none', 'important');
-      };
-      neutralise(table);
-      table.style.setProperty('border-collapse', 'collapse', 'important');
-      for (const child of table.children) {
-        if (['thead', 'tbody', 'tfoot', 'tr', 'colgroup'].includes(child.localName)) neutralise(child);
-        if (['thead', 'tbody', 'tfoot', 'colgroup'].includes(child.localName)) {
-          for (const el of child.children) neutralise(el);
-        }
-      }
+      const plan = TableLayout.fromTable(table).borderPlan(TableLayout.defaultBorder(table, cells), [], true);
+      if (!plan?.active) return plan;
+      table.classList.add(TableLayout.renderBorderTable);
       cells.forEach((cell, index) => {
-        neutralise(cell);
         TableLayout.borderSides.forEach((side, n) => {
           const style = plan.paint[index][n];
-          if (style !== 'none') cell.style.setProperty('border-' + side,
-            style === 'hidden' ? 'hidden' : '1px solid var(--akn-cell-border-colour, #ddd)', 'important');
+          if (style !== 'none') cell.classList.add(`akn-render-border-${side}-${style}`);
         });
       });
       return plan;

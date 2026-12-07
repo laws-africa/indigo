@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n static %}
 
 <div class="btn-toolbar">
   <div class="btn-group btn-group-sm me-2">
@@ -184,44 +184,31 @@
       </div>
       <div class="btn-group btn-group-sm ms-2">
         <button type="button" class="btn btn-outline-secondary dropdown-toggle table-cell-border-toggle"
-                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" data-selected-cells>{% trans "Borders" %}</button>
-        <div class="dropdown-menu dropdown-menu-end p-3">
-          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
-            <span>{% trans "Top" %}</span>
-            <select class="form-select form-select-sm w-auto table-cell-border" data-side="top" data-selected-cells>
-              <option value="default">{% trans "Default" %}</option>
-              <option value="on">{% trans "On" %}</option>
-              <option value="off">{% trans "Off" %}</option>
-              <option value="mixed" disabled>{% trans "Mixed" %}</option>
-            </select>
-          </label>
-          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
-            <span>{% trans "Right" %}</span>
-            <select class="form-select form-select-sm w-auto table-cell-border" data-side="right" data-selected-cells>
-              <option value="default">{% trans "Default" %}</option>
-              <option value="on">{% trans "On" %}</option>
-              <option value="off">{% trans "Off" %}</option>
-              <option value="mixed" disabled>{% trans "Mixed" %}</option>
-            </select>
-          </label>
-          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
-            <span>{% trans "Bottom" %}</span>
-            <select class="form-select form-select-sm w-auto table-cell-border" data-side="bottom" data-selected-cells>
-              <option value="default">{% trans "Default" %}</option>
-              <option value="on">{% trans "On" %}</option>
-              <option value="off">{% trans "Off" %}</option>
-              <option value="mixed" disabled>{% trans "Mixed" %}</option>
-            </select>
-          </label>
-          <label class="d-flex align-items-center justify-content-between gap-3 mb-2">
-            <span>{% trans "Left" %}</span>
-            <select class="form-select form-select-sm w-auto table-cell-border" data-side="left" data-selected-cells>
-              <option value="default">{% trans "Default" %}</option>
-              <option value="on">{% trans "On" %}</option>
-              <option value="off">{% trans "Off" %}</option>
-              <option value="mixed" disabled>{% trans "Mixed" %}</option>
-            </select>
-          </label>
+                data-bs-toggle="dropdown" aria-expanded="false" data-selected-cells>{% trans "Borders" %}</button>
+        <div class="dropdown-menu dropdown-menu-end">
+          <button type="button" class="dropdown-item table-cell-border" data-side="top" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-top"></use></svg>{% trans "Top border" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" data-side="right" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-right"></use></svg>{% trans "Right border" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" data-side="bottom" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-bottom"></use></svg>{% trans "Bottom border" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" data-side="left" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-left"></use></svg>{% trans "Left border" %}
+          </button>
+          <hr class="dropdown-divider">
+          <button type="button" class="dropdown-item table-cell-border" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-all"></use></svg>{% trans "All borders" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" value="off" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border"></use></svg>{% trans "No borders" %}
+          </button>
+          <hr class="dropdown-divider">
+          <button type="button" class="dropdown-item table-cell-border" value="default" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#arrow-counterclockwise"></use></svg>{% trans "Reset to table default" %}
+          </button>
         </div>
       </div>
     </div>

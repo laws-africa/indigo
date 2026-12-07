@@ -754,35 +754,17 @@
     <xsl:apply-templates />
   </xsl:template>
 
-  <!-- Render-only properties computed by the shared border planner. -->
-  <xsl:template name="html-cell-borders">
-    <xsl:attribute name="data-render-cell-borders"/>
-    <xsl:attribute name="style">
-      <xsl:if test="@style"><xsl:value-of select="@style"/><xsl:text>;</xsl:text></xsl:if>
-      <xsl:text>border:none!important;</xsl:text>
-      <xsl:if test="self::a:table"><xsl:text>border-collapse:collapse!important;</xsl:text></xsl:if>
-      <xsl:for-each select="@render-border-top | @render-border-right | @render-border-bottom | @render-border-left">
-        <xsl:if test=". = 'solid' or . = 'hidden'">
-          <xsl:value-of select="substring-after(local-name(), 'render-')"/>
-          <xsl:text>:</xsl:text>
-          <xsl:choose>
-            <xsl:when test=". = 'solid'"><xsl:text>1px solid var(--akn-cell-border-colour,#ddd)</xsl:text></xsl:when>
-            <xsl:otherwise><xsl:text>hidden</xsl:text></xsl:otherwise>
-          </xsl:choose>
-          <xsl:text>!important;</xsl:text>
-        </xsl:if>
-      </xsl:for-each>
-    </xsl:attribute>
-  </xsl:template>
+  <!-- Law Widgets styles the render-only classes derived from the border plan. -->
+  <xsl:template match="@render-cell-borders | @render-border-top | @render-border-right | @render-border-bottom | @render-border-left"/>
 
   <!-- For HTML table elements, copy them over then apply normal AN
        processing to their contents -->
   <xsl:template match="a:table">
     <div class="akn--table-container">
       <table>
-        <xsl:call-template name="class"/>
-        <xsl:apply-templates select="@*[not(local-name() = 'style' and ../@render-cell-borders)]" />
-        <xsl:if test="@render-cell-borders"><xsl:call-template name="html-cell-borders"/></xsl:if>
+        <xsl:variable name="borders"><xsl:if test="@render-cell-borders">akn-render-cell-borders</xsl:if></xsl:variable>
+        <xsl:call-template name="class"><xsl:with-param name="extra" select="string($borders)"/></xsl:call-template>
+        <xsl:apply-templates select="@*" />
         <xsl:apply-templates />
       </table>
 
@@ -793,9 +775,15 @@
 
   <xsl:template match="a:tr | a:th | a:td">
     <xsl:element name="{local-name()}">
-      <xsl:call-template name="class"/>
-      <xsl:apply-templates select="@*[not(local-name() = 'style' and ../ancestor::a:table[1]/@render-cell-borders)]" />
-      <xsl:if test="ancestor::a:table[1]/@render-cell-borders"><xsl:call-template name="html-cell-borders"/></xsl:if>
+      <xsl:variable name="borders">
+        <xsl:for-each select="@render-border-top | @render-border-right | @render-border-bottom | @render-border-left">
+          <xsl:if test=". = 'solid' or . = 'hidden'">
+            <xsl:value-of select="concat(' akn-', local-name(), '-', .)"/>
+          </xsl:if>
+        </xsl:for-each>
+      </xsl:variable>
+      <xsl:call-template name="class"><xsl:with-param name="extra" select="normalize-space($borders)"/></xsl:call-template>
+      <xsl:apply-templates select="@*" />
       <xsl:apply-templates />
     </xsl:element>
   </xsl:template>

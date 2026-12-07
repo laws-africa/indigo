@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n static %}
 
 <div class="btn-toolbar">
   <div class="btn-group btn-group-sm me-2">
@@ -180,6 +180,35 @@
           <button type="button" class="dropdown-item table-format-action" data-format="size" data-format-target="cells" value="xsmall" data-selected-cells>{% trans "Extra small" %}</button>
           <button type="button" class="dropdown-item table-format-action" data-format="size" data-format-target="cells" value="xxsmall" data-selected-cells>{% trans "Extra-extra small" %}</button>
           <span class="dropdown-item-text table-cell-size-mixed d-none text-muted">{% trans "Mixed" %}</span>
+        </div>
+      </div>
+      <div class="btn-group btn-group-sm ms-2">
+        <button type="button" class="btn btn-outline-secondary dropdown-toggle table-cell-border-toggle"
+                data-bs-toggle="dropdown" aria-expanded="false" data-selected-cells>{% trans "Borders" %}</button>
+        <div class="dropdown-menu dropdown-menu-end">
+          <button type="button" class="dropdown-item table-cell-border" data-side="top" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-top"></use></svg>{% trans "Top border" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" data-side="right" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-right"></use></svg>{% trans "Right border" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" data-side="bottom" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-bottom"></use></svg>{% trans "Bottom border" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" data-side="left" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-left"></use></svg>{% trans "Left border" %}
+          </button>
+          <hr class="dropdown-divider">
+          <button type="button" class="dropdown-item table-cell-border" value="on" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border-all"></use></svg>{% trans "All borders" %}
+          </button>
+          <button type="button" class="dropdown-item table-cell-border" value="off" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#border"></use></svg>{% trans "No borders" %}
+          </button>
+          <hr class="dropdown-divider">
+          <button type="button" class="dropdown-item table-cell-border" value="default" data-selected-cells>
+            <svg width="16" height="16" fill="currentColor" class="me-2" aria-hidden="true"><use href="{% static 'images/table-border-icons.svg' %}#arrow-counterclockwise"></use></svg>{% trans "Reset to table default" %}
+          </button>
         </div>
       </div>
     </div>

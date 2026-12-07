@@ -754,12 +754,16 @@
     <xsl:apply-templates />
   </xsl:template>
 
+  <!-- Law Widgets styles the render-only classes derived from the border plan. -->
+  <xsl:template match="@render-cell-borders | @render-border-top | @render-border-right | @render-border-bottom | @render-border-left"/>
+
   <!-- For HTML table elements, copy them over then apply normal AN
        processing to their contents -->
   <xsl:template match="a:table">
     <div class="akn--table-container">
       <table>
-        <xsl:call-template name="class"/>
+        <xsl:variable name="borders"><xsl:if test="@render-cell-borders">akn-render-cell-borders</xsl:if></xsl:variable>
+        <xsl:call-template name="class"><xsl:with-param name="extra" select="string($borders)"/></xsl:call-template>
         <xsl:apply-templates select="@*" />
         <xsl:apply-templates />
       </table>
@@ -771,7 +775,14 @@
 
   <xsl:template match="a:tr | a:th | a:td">
     <xsl:element name="{local-name()}">
-      <xsl:call-template name="class"/>
+      <xsl:variable name="borders">
+        <xsl:for-each select="@render-border-top | @render-border-right | @render-border-bottom | @render-border-left">
+          <xsl:if test=". = 'solid' or . = 'hidden'">
+            <xsl:value-of select="concat(' akn-', local-name(), '-', .)"/>
+          </xsl:if>
+        </xsl:for-each>
+      </xsl:variable>
+      <xsl:call-template name="class"><xsl:with-param name="extra" select="normalize-space($borders)"/></xsl:call-template>
       <xsl:apply-templates select="@*" />
       <xsl:apply-templates />
     </xsl:element>

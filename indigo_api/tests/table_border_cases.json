@@ -1,0 +1,240 @@
+[
+  {
+    "name": "Top only",
+    "rows": [[{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[0], "top", "on"]],
+    "expect_visible": ["h:0:0"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--border-top"], [], [], []],
+      "paint": [["solid", "none", "none", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["on", "default", "default", "default"], ["default", "default", "default", "default"], ["default", "default", "default", "default"], ["default", "default", "default", "default"]],
+      "visible": ["h:0:0"],
+      "omitted": [],
+      "overrides": [["h:0:0", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Bottom only",
+    "rows": [[{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[0], "bottom", "on"]],
+    "expect_visible": ["h:1:0"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--border-bottom"], [], [], []],
+      "paint": [["none", "none", "solid", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "default", "on", "default"], ["default", "default", "default", "default"], ["on", "default", "default", "default"], ["default", "default", "default", "default"]],
+      "visible": ["h:1:0"],
+      "omitted": [],
+      "overrides": [["h:1:0", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Left and right only",
+    "rows": [[{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[1], "left", "on"], [[1], "right", "on"]],
+    "expect_visible": ["v:1:0", "v:2:0"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--border-right"], ["akn--border-right"], [], []],
+      "paint": [["none", "solid", "none", "none"], ["none", "solid", "none", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "on", "default", "default"], ["default", "on", "default", "on"], ["default", "default", "default", "default"], ["default", "default", "default", "default"]],
+      "visible": ["v:1:0", "v:2:0"],
+      "omitted": [],
+      "overrides": [["v:1:0", true], ["v:2:0", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Remove shared edge and perimeter",
+    "rows": [[{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "grid",
+    "edits": [[[3], "top", "off"], [[1], "right", "off"]],
+    "expect_visible": ["h:0:0", "h:0:1", "h:1:0", "h:2:0", "h:2:1", "v:0:0", "v:0:1", "v:1:0", "v:1:1", "v:2:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [[], ["akn--no-border-right", "akn--no-border-bottom"], [], []],
+      "paint": [["solid", "solid", "solid", "solid"], ["solid", "none", "none", "none"], ["none", "solid", "solid", "solid"], ["none", "solid", "solid", "none"]],
+      "states": [["default", "default", "default", "default"], ["default", "off", "off", "default"], ["default", "default", "default", "default"], ["off", "default", "default", "default"]],
+      "visible": ["h:0:0", "h:0:1", "h:1:0", "h:2:0", "h:2:1", "v:0:0", "v:0:1", "v:1:0", "v:1:1", "v:2:1"],
+      "omitted": [],
+      "overrides": [["h:1:1", false], ["v:2:0", false]],
+      "active": true
+    }
+  },
+  {
+    "name": "Opposite neighbours and reset",
+    "rows": [[{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[0], "right", "on"], [[1], "left", "off"], [[2], "top", "on"], [[2], "top", "default"], [[3], "left", "on"]],
+    "expect_visible": ["v:1:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--no-border-right"], [], ["akn--border-right"], []],
+      "paint": [["none", "none", "none", "none"], ["none", "none", "none", "none"], ["none", "solid", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "off", "default", "default"], ["default", "default", "default", "off"], ["default", "on", "default", "default"], ["default", "default", "default", "on"]],
+      "visible": ["v:1:1"],
+      "omitted": [],
+      "overrides": [["v:1:0", false], ["v:1:1", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Colspan, partial edge",
+    "rows": [[{"colspan": "2", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[0], "bottom", "on"], [[1], "top", "off"]],
+    "expect_visible": ["h:1:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [[], ["akn--no-border-top"], ["akn--border-top"]],
+      "paint": [["none", "none", "solid", "none"], ["hidden", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "default", "mixed", "default"], ["off", "default", "default", "default"], ["on", "default", "default", "default"]],
+      "visible": ["h:1:1"],
+      "omitted": [],
+      "overrides": [["h:1:0", false], ["h:1:1", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Rowspan, partial edge",
+    "rows": [[{"colspan": "1", "rowspan": "2"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}]],
+    "default": "grid",
+    "edits": [[[1], "left", "off"]],
+    "expect_visible": ["h:0:0", "h:0:1", "h:1:1", "h:2:0", "h:2:1", "v:0:0", "v:0:1", "v:1:1", "v:2:0", "v:2:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [[], ["akn--no-border-left"], []],
+      "paint": [["solid", "solid", "solid", "solid"], ["solid", "solid", "solid", "hidden"], ["none", "solid", "solid", "none"]],
+      "states": [["default", "mixed", "default", "default"], ["default", "default", "default", "off"], ["default", "default", "default", "default"]],
+      "visible": ["h:0:0", "h:0:1", "h:1:1", "h:2:0", "h:2:1", "v:0:0", "v:0:1", "v:1:1", "v:2:0", "v:2:1"],
+      "omitted": [],
+      "overrides": [["v:1:0", false]],
+      "active": true
+    }
+  },
+  {
+    "name": "Crossing colspans",
+    "rows": [[{"colspan": "2", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "2", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[0], "bottom", "on"], [[2], "top", "off"]],
+    "expect_visible": ["h:1:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--border-bottom-1-2"], [], ["akn--no-border-top"], []],
+      "paint": [["none", "none", "solid", "none"], ["none", "none", "none", "none"], ["hidden", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "default", "mixed", "default"], ["default", "default", "default", "default"], ["off", "default", "default", "default"], ["mixed", "default", "default", "default"]],
+      "visible": ["h:1:1"],
+      "omitted": [],
+      "overrides": [["h:1:0", false], ["h:1:1", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Staggered spans, middle line impossible",
+    "rows": [[{"colspan": "2", "rowspan": "1"}, {"colspan": "2", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "2", "rowspan": "1"}, {"colspan": "2", "rowspan": "1"}]],
+    "default": "none",
+    "edits": [[[1], "bottom", "on"], [[3], "top", "on"], [[5], "top", "off"], [[2], "bottom", "on"]],
+    "expect_visible": ["h:1:0", "h:1:2", "h:1:4"],
+    "expect_omitted": ["h:1:2"],
+    "expected": {
+      "tokens": [[], ["akn--border-bottom-0-1", "akn--no-border-bottom-1-2"], ["akn--border-bottom"], ["akn--border-top"], [], []],
+      "paint": [["none", "none", "none", "none"], ["none", "none", "none", "none"], ["none", "none", "solid", "none"], ["solid", "none", "none", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "default", "mixed", "default"], ["default", "default", "mixed", "default"], ["default", "default", "on", "default"], ["on", "default", "default", "default"], ["mixed", "default", "default", "default"], ["mixed", "default", "default", "default"]],
+      "visible": ["h:1:0", "h:1:2", "h:1:4"],
+      "omitted": ["h:1:2"],
+      "overrides": [["h:1:0", true], ["h:1:2", true], ["h:1:3", false], ["h:1:4", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Rowspan and colspan together",
+    "rows": [[{"colspan": "2", "rowspan": "2"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "grid",
+    "edits": [[[1], "left", "off"], [[3], "top", "off"]],
+    "expect_visible": ["h:0:0", "h:0:1", "h:0:2", "h:1:2", "h:2:1", "h:2:2", "h:3:0", "h:3:1", "h:3:2", "v:0:0", "v:0:1", "v:0:2", "v:1:2", "v:2:1", "v:2:2", "v:3:0", "v:3:1", "v:3:2"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [[], ["akn--no-border-left"], [], ["akn--no-border-top"], [], []],
+      "paint": [["solid", "solid", "solid", "solid"], ["solid", "solid", "solid", "hidden"], ["none", "solid", "solid", "none"], ["hidden", "solid", "solid", "solid"], ["none", "solid", "solid", "none"], ["none", "solid", "solid", "none"]],
+      "states": [["default", "mixed", "mixed", "default"], ["default", "default", "default", "off"], ["default", "default", "default", "default"], ["off", "default", "default", "default"], ["default", "default", "default", "default"], ["default", "default", "default", "default"]],
+      "visible": ["h:0:0", "h:0:1", "h:0:2", "h:1:2", "h:2:1", "h:2:2", "h:3:0", "h:3:1", "h:3:2", "v:0:0", "v:0:1", "v:0:2", "v:1:2", "v:2:1", "v:2:2", "v:3:0", "v:3:1", "v:3:2"],
+      "omitted": [],
+      "overrides": [["h:2:0", false], ["v:2:0", false]],
+      "active": true
+    }
+  },
+  {
+    "name": "Repeated header boundary",
+    "rows": [[{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}], [{"colspan": "1", "rowspan": "1"}, {"colspan": "1", "rowspan": "1"}]],
+    "default": "grid",
+    "edits": [[[2], "top", "off"]],
+    "expect_visible": ["h:0:0", "h:0:1", "h:1:1", "h:2:0", "h:2:1", "v:0:0", "v:0:1", "v:1:0", "v:1:1", "v:2:0", "v:2:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--no-border-bottom"], [], [], []],
+      "paint": [["solid", "solid", "none", "solid"], ["solid", "solid", "solid", "none"], ["none", "solid", "solid", "solid"], ["none", "solid", "solid", "none"]],
+      "states": [["default", "default", "off", "default"], ["default", "default", "default", "default"], ["off", "default", "default", "default"], ["default", "default", "default", "default"]],
+      "visible": ["h:0:0", "h:0:1", "h:1:1", "h:2:0", "h:2:1", "v:0:0", "v:0:1", "v:1:0", "v:1:1", "v:2:0", "v:2:1"],
+      "omitted": [],
+      "overrides": [["h:1:0", false]],
+      "active": true
+    }
+  },
+  {
+    "name": "Conflicting authored classes and outer default",
+    "rows": [[{"class": "other akn--border-right"}, {"class": "akn--no-border-left"}]],
+    "default": "outer",
+    "edits": [],
+    "expect_visible": ["h:0:0", "h:0:1", "h:1:0", "h:1:1", "v:0:0", "v:2:0"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [["akn--no-border-right"], []],
+      "paint": [["solid", "none", "solid", "solid"], ["solid", "solid", "solid", "none"]],
+      "states": [["default", "off", "default", "default"], ["default", "default", "default", "off"]],
+      "visible": ["h:0:0", "h:0:1", "h:1:0", "h:1:1", "v:0:0", "v:2:0"],
+      "omitted": [],
+      "overrides": [["v:1:0", false]],
+      "active": true
+    }
+  },
+  {
+    "name": "Ranged token preserves a redundant grid division",
+    "rows": [[{"colspan": "3", "class": "akn--border-top-1-2"}]],
+    "default": "none",
+    "edits": [],
+    "expect_visible": ["h:0:1"],
+    "expect_omitted": ["h:0:1"],
+    "expected": {
+      "tokens": [["akn--border-top-1-2"]],
+      "paint": [["none", "none", "none", "none"]],
+      "states": [["mixed", "default", "default", "default"]],
+      "visible": ["h:0:1"],
+      "omitted": ["h:0:1"],
+      "overrides": [["h:0:1", true]],
+      "active": true
+    }
+  },
+  {
+    "name": "Batch edit across multiple selected cells",
+    "rows": [[{}, {}], [{}, {}]],
+    "default": "none",
+    "edits": [[[0, 1], "bottom", "on"], [[2], "top", "default"]],
+    "expect_visible": ["h:1:1"],
+    "expect_omitted": [],
+    "expected": {
+      "tokens": [[], ["akn--border-bottom"], [], []],
+      "paint": [["none", "none", "none", "none"], ["none", "none", "solid", "none"], ["none", "none", "none", "none"], ["none", "none", "none", "none"]],
+      "states": [["default", "default", "default", "default"], ["default", "default", "on", "default"], ["default", "default", "default", "default"], ["on", "default", "default", "default"]],
+      "visible": ["h:1:1"],
+      "omitted": [],
+      "overrides": [["h:1:1", true]],
+      "active": true
+    }
+  }
+]

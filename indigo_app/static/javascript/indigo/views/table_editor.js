@@ -19,6 +19,7 @@
       'click .table-merge-cells': 'toggleMergeCells',
       'click .table-toggle-heading': 'toggleHeading',
       'change .table-toggle-border': 'toggleBorder',
+      'click .table-cell-border': 'changeCellBorder',
       'click .table-text-left': 'alignTextLeft',
       'click .table-text-center': 'alignTextCenter',
       'click .table-text-right': 'alignTextRight',
@@ -89,7 +90,15 @@
         }
         // Bind CKEditor to the table-only div inside the scrolling wrapper.
         editable.append(table);
+        if (table.classList.contains('akn--no-border')) this.addBorderGuides(editable);
       }
+    },
+
+    addBorderGuides: function(editable) {
+      if (editable.previousElementSibling?.localName === 'indigo-table-border-guides') return;
+      const guides = document.createElement('indigo-table-border-guides');
+      guides.setAttribute('aria-hidden', 'true');
+      editable.before(guides);
     },
 
     /**
@@ -146,6 +155,7 @@
         const liveTable = this.editable.querySelector('table');
         if (!!table !== !!liveTable) throw new Error('The editor could not preserve the table.');
         if (table) {
+          [table, ...table.querySelectorAll('table')].forEach(Indigo.TableLayout.clearBorderPaint);
           const expected = this.fillInPreserver.prepare(table, liveTable);
           table = indigoAkn.htmlToAkn(table);
           this.fillInPreserver.restore(table, expected);
@@ -256,6 +266,7 @@
 
         this.editable = table.parentElement;
         this.editable.contentEditable = 'true';
+        this.addBorderGuides(this.editable);
 
         CKEDITOR.on('instanceReady', function(evt) {
           evt.removeListener();
@@ -270,7 +281,9 @@
             self.discardChanges(true);
             return;
           }
+          self.trackTableStructureCommands(evt.editor);
           self.manageTableWidth(self.table);
+          Indigo.TableLayout.paintTableBorders(self.editable);
           self.updateToolbar();
         });
 
@@ -319,6 +332,8 @@
           self.table = table;
           if (table) self.manageTableWidth(table);
         }
+        if (table) [table, ...table.querySelectorAll('table')].forEach(table => Indigo.TableLayout.paintBorders(table));
+        self.updateToolbar();
       };
       ckeditor.on('dataReady', refreshTable);
       ckeditor.on('loadSnapshot', refreshTable, null, null, 100);
@@ -455,6 +470,17 @@
       });
     },
 
+    changeCellBorder: function(e) {
+      const {dataset, value} = e.currentTarget;
+      const layout = Indigo.TableLayout;
+      const cells = layout.elements(this.table).flat();
+      const indices = this.getSelectedCells().map(cell => cells.indexOf(cell)).filter(i => i >= 0);
+      if (!indices.length) return;
+      const plan = layout.fromTable(this.table)
+        .selectionBorderPlan(layout.defaultBorder(this.table, cells), indices, dataset.side, value);
+      if (plan) this.editFormatting(() => layout.writeBorderTokens(cells, plan.tokens));
+    },
+
     changePadding: function(e) {
       this.editFormatting(function() { this.table.classList.toggle('akn--no-padding', e.currentTarget.checked); });
     },
@@ -463,6 +489,7 @@
       if (!this.table || !this.ckeditor) return;
       this.ckeditor.fire('saveSnapshot');
       callback.call(this);
+      Indigo.TableLayout.paintBorders(this.table);
       this.ckeditor.fire('saveSnapshot');
       this.ckeditor.fire('change');
       this.updateToolbar();
@@ -472,6 +499,63 @@
       this.editFormatting(function() {
         this.getSelectedCells().forEach(function(cell) { this.setFormat(cell, 'alignment', value); }, this);
       });
+    },
+
+    trackTableStructureCommands: function(ckeditor) {
+      const view = this;
+      const layout = Indigo.TableLayout;
+      for (const name of ['rowInsertBefore', 'rowInsertAfter', 'rowDelete',
+        'columnInsertBefore', 'columnInsertAfter', 'columnDelete',
+        'cellMerge', 'cellMergeRight', 'cellMergeDown', 'cellVerticalSplit',
+        'cellHorizontalSplit', 'cellInsertBefore', 'cellInsertAfter', 'cellDelete']) {
+        const command = ckeditor.getCommand(name);
+        if (!command) continue;
+        const execute = command.exec;
+        // Both the toolbar and the native context menu execute this command.
+        command.exec = function(...args) {
+          const selection = ckeditor.getSelection();
+          const selected = selection ? CKEDITOR.plugins.tabletools.getSelectedCells(selection) : [];
+          const table = selected[0]?.getAscendant('table')?.$;
+          if (!table || !view.table?.contains(table)) return execute.apply(this, args);
+          const before = layout.borderSnapshot(table);
+          if (!before) return execute.apply(this, args);
+
+          ckeditor.fire('saveSnapshot');
+          // Keep the pre-command image when CKEditor unlocks its undo stack.
+          ckeditor.fire('lockSnapshot', {dontUpdate: true});
+          let result;
+          try {
+            result = execute.apply(this, args);
+            if (view.editable.contains(table)) {
+              const mergedCell = name.startsWith('cellMerge') && args[0]?.cell;
+              if (mergedCell) layout.keepMergeColumns(table, before, mergedCell.$);
+              const singleCellEdit = name.startsWith('cellInsert') || name === 'cellDelete';
+              layout.remapBorders(table, before, {singleCellEdit, mergedCell: mergedCell?.$});
+              layout.paintBorders(table);
+              if (name.startsWith('cellMerge')) {
+                // Native merge can leave fake-selection ranges in deleted cells.
+                // Move the caret into the surviving cell before taking an undo image.
+                const cell = mergedCell || selected.find(cell => table.contains(cell.$));
+                if (cell) {
+                  const range = ckeditor.createRange();
+                  if (!range.moveToElementEditEnd(cell)) {
+                    range.selectNodeContents(cell);
+                    range.collapse(false);
+                  }
+                  ckeditor.getSelection()?.reset();
+                  range.select();
+                }
+              }
+            }
+          } finally {
+            ckeditor.fire('unlockSnapshot');
+          }
+          ckeditor.fire('saveSnapshot');
+          ckeditor.fire('change');
+          view.updateToolbar();
+          return result;
+        };
+      }
     },
 
     insertRowAbove: function() {
@@ -612,7 +696,7 @@
         }
       }
 
-      return cells;
+      return cells.filter(cell => cell.closest('table') === this.table);
     },
   });
 })(window);

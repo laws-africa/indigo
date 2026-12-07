@@ -295,6 +295,7 @@
       await this.htmlRenderer.ready;
 
       const html = this.htmlRenderer.renderXmlElement(this.document, toRender);
+      Indigo.TableLayout.paintTableBorders(html);
       this.prepareHtmlForRender(html);
 
       if (oldElement) {
@@ -486,6 +487,7 @@
         // render
         const html = document.createElement('la-akoma-ntoso');
         html.appendChild(this.htmlRenderer.renderXmlElement(this.document, target));
+        Indigo.TableLayout.paintTableBorders(html);
 
         tippy(element, {
           content: html.outerHTML,
